@@ -226,11 +226,10 @@ void mapParamError(const FloodParamError& paramError, FloodConfigError& err) {
     case FloodParamField::Relay2Pin:
       setError(err, FloodConfigErrorCode::OutOfRange, "params.relay2Pin");
       break;
-    case FloodParamField::RelayPinReserved:
-      setError(err, FloodConfigErrorCode::BadRelation, "params.relay1Pin");
-      break;
+    case FloodParamField::RelayPinSensor:
+    case FloodParamField::RelayPinLed:
     case FloodParamField::RelayPinClash:
-      setError(err, FloodConfigErrorCode::BadRelation, "params.relay2Pin");
+      setError(err, FloodConfigErrorCode::BadRelation, "params.relayPin");
       break;
     case FloodParamField::None:
       setError(err, FloodConfigErrorCode::None, "");
@@ -645,7 +644,10 @@ void floodConfigErrorText(const FloodConfigError& err, char* out, size_t capacit
       snprintf(out, capacity, "El campo \"%s\" esta fuera del rango permitido.", field);
       break;
     case FloodConfigErrorCode::BadRelation:
-      if (strcmp(field, "params.dryOffMv") == 0) {
+      if (strcmp(field, "params.relayPin") == 0) {
+        snprintf(out, capacity,
+                 "Los pines de los reles no son validos: no pueden ser el de la sonda (D34) ni el del LED (D2), y los dos reles no pueden compartir pin.");
+      } else if (strcmp(field, "params.dryOffMv") == 0) {
         snprintf(out, capacity,
                  "El umbral de parada debe superar en mas de 100 mV al de arranque (se esperaba seco > mojado + 100).");
       } else {

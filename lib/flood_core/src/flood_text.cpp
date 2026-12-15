@@ -99,6 +99,19 @@ void floodPumpSummary(const FloodStatus& status, char* out, size_t capacity) {
              static_cast<unsigned long>(status.pumpRemainingMs / 1000UL));
     return;
   }
+  // En los modos forzados no hay reintento automatico: se dice lo que pasa y
+  // no se promete una cuenta atras que no va a ocurrir.
+  if (status.mode != FloodMode::Auto) {
+    if (status.mode == FloodMode::ForceOn && status.reason == FloodReason::MaxOnProtection) {
+      snprintf(out, capacity,
+               "APAGADA - corte por maximo encendido: no se re-arranca sola (vuelve a automatico o cambia de modo)");
+    } else if (status.mode == FloodMode::ForceOff) {
+      snprintf(out, capacity, "APAGADA - forzado apagado (sin reintento automatico)");
+    } else {
+      snprintf(out, capacity, "APAGADA - en forzado encendido, sin reintento automatico");
+    }
+    return;
+  }
   switch (status.blockedBy) {
     case FloodBlock::MinOff:
       if (status.detection == FloodDetection::Wet) {

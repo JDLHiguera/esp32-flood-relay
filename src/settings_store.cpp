@@ -41,7 +41,12 @@ StoredConfig storeLoad() {
   Preferences prefs;
   if (!prefs.begin(kNvsNamespace, false)) return stored;
 
-  stored.paramsStored = prefs.getUInt(kVer, 0) == kConfigVersion;
+  // Cualquier version guardada (no una del futuro) cuenta como configuracion
+  // existente: cada clave se lee con su valor de fabrica de reserva, asi que una
+  // version anterior se migra sola. Antes, subir kConfigVersion hacia que un
+  // equipo ya configurado avisara "sin configuracion guardada" sin ser verdad.
+  const uint32_t storedVersion = prefs.getUInt(kVer, 0);
+  stored.paramsStored = storedVersion != 0 && storedVersion <= kConfigVersion;
 
   FloodParams p = floodFactoryParams();
   p.wetOnMv = prefs.getUInt(kKeyWetOn, p.wetOnMv);

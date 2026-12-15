@@ -452,6 +452,42 @@ void test_forced_on_respects_max_on() {
   TEST_ASSERT_EQUAL(asInt(FloodMode::ForceOn), asInt(sim.status().mode));
 }
 
+void test_forced_cut_reports_pump_off_and_no_retry() {
+  // Visto en el log de la placa: tras el corte por MAX_ON en forzado, el estado
+  // decia BOMBA ON con la bomba apagada y anunciaba "reintento en 299 s", que en
+  // forzado no existe.
+  FloodSettings s = testSettings();
+  s.forceTimeoutMs = 600000;
+  Sim sim(s);
+
+  sim.setMode(FloodMode::ForceOn);
+  sim.run(DRY_MV, s.maxOnMs + 200);
+  TEST_ASSERT_FALSE(sim.status().pumpOn);
+  TEST_ASSERT_EQUAL(asInt(FloodState::Idle), asInt(sim.status().state));
+  TEST_ASSERT_EQUAL(asInt(FloodMode::ForceOn), asInt(sim.status().mode));
+  TEST_ASSERT_EQUAL_UINT32(0, sim.status().offRemainingMs);
+  TEST_ASSERT_EQUAL(asInt(FloodBlock::None), asInt(sim.status().blockedBy));
+
+  char summary[160];
+  floodPumpSummary(sim.status(), summary, sizeof(summary));
+  TEST_ASSERT_NULL(std::strstr(summary, "reintento en"));
+  TEST_ASSERT_NOT_NULL(std::strstr(summary, "corte por maximo encendido"));
+
+  // Forzado apagado tampoco promete reintento.
+  Sim sim2(s);
+  sim2.setMode(FloodMode::ForceOff);
+  sim2.run(WET_MV, 1000);
+  TEST_ASSERT_FALSE(sim2.status().pumpOn);
+  floodPumpSummary(sim2.status(), summary, sizeof(summary));
+  TEST_ASSERT_NULL(std::strstr(summary, "reintento en"));
+
+  // De vuelta en automatico la cuenta de descanso vuelve a existir.
+  sim.setMode(FloodMode::Auto);
+  sim.run(DRY_MV, 200);
+  TEST_ASSERT_EQUAL(asInt(FloodMode::Auto), asInt(sim.status().mode));
+  TEST_ASSERT_GREATER_THAN_UINT32(0, sim.status().offRemainingMs);
+}
+
 // ---------------------------------------------------------------------------
 // Lectura invalida (fail-safe)
 // ---------------------------------------------------------------------------
@@ -1184,16 +1220,18 @@ void test_relay_pins_are_validated() {
   TEST_ASSERT_FALSE(floodValidateParams(p, err));
   TEST_ASSERT_EQUAL(asInt(FloodParamField::Relay2Pin), asInt(err.field));
 
-  // El pin de la sonda y el del LED tienen mensaje propio.
+  // El pin de la sonda y el del LED tienen mensaje propio, con la serigrafia.
   p = base;
   p.relayPin[0] = FLOOD_PIN_MOISTURE;
   TEST_ASSERT_FALSE(floodValidateParams(p, err));
-  TEST_ASSERT_EQUAL(asInt(FloodParamField::RelayPinReserved), asInt(err.field));
+  TEST_ASSERT_EQUAL(asInt(FloodParamField::RelayPinSensor), asInt(err.field));
+  TEST_ASSERT_NOT_NULL(std::strstr(floodParamErrorMessage(err), "D34"));
 
   p = base;
   p.relayPin[0] = FLOOD_PIN_STATUS_LED;
   TEST_ASSERT_FALSE(floodValidateParams(p, err));
-  TEST_ASSERT_EQUAL(asInt(FloodParamField::RelayPinReserved), asInt(err.field));
+  TEST_ASSERT_EQUAL(asInt(FloodParamField::RelayPinLed), asInt(err.field));
+  TEST_ASSERT_NOT_NULL(std::strstr(floodParamErrorMessage(err), "D2 "));
 
   // Dos reles habilitados no pueden compartir pin.
   p = base;
@@ -1339,6 +1377,39 @@ void test_web_page_poll_never_refills_inputs() {
   }
 }
 
+void test_pin_labels_use_board_silkscreen() {
+  const std::string html(FLOOD_INDEX_HTML);
+
+  // Los desplegables y la telemetria hablan como la placa (D26), no como el
+  // GPIO suelto: el dueño lee D26 en la serigrafia.
+  TEST_ASSERT_NOT_NULL(std::strstr(FLOOD_INDEX_HTML, ">D26 (GPIO26)</option>"));
+  TEST_ASSERT_NOT_NULL(std::strstr(FLOOD_INDEX_HTML, ">D25 (GPIO25)</option>"));
+  TEST_ASSERT_NOT_NULL(std::strstr(FLOOD_INDEX_HTML, ">D33 (GPIO33)</option>"));
+  TEST_ASSERT_NULL(std::strstr(FLOOD_INDEX_HTML, ">GPIO26</option>"));
+  // La tarjeta de estado tambien usa la serigrafia.
+  TEST_ASSERT_NOT_NULL(std::strstr(FLOOD_INDEX_HTML, "'D' + relay.pin + ' · '"));
+  TEST_ASSERT_NOT_NULL(std::strstr(FLOOD_INDEX_HTML, "'deshabilitado (D' + relay.pin + ')'"));
+
+  // Ningun mensaje de validacion deja la nomenclatura tecnica suelta.
+  FloodParams p = floodFactoryParams();
+  FloodParamError err;
+  p.relayPin[0] = FLOOD_PIN_MOISTURE;
+  TEST_ASSERT_FALSE(floodValidateParams(p, err));
+  TEST_ASSERT_NULL(std::strstr(floodParamErrorMessage(err), "GPIO34;"));
+
+  // El error del documento importado tambien nombra D34 y D2.
+  FloodConfigError configError;
+  configError.code = FloodConfigErrorCode::BadRelation;
+  std::snprintf(configError.field, sizeof(configError.field), "params.relayPin");
+  char message[FLOOD_CONFIG_ERROR_TEXT];
+  floodConfigErrorText(configError, message, sizeof(message));
+  TEST_ASSERT_NOT_NULL(std::strstr(message, "D34"));
+  TEST_ASSERT_NOT_NULL(std::strstr(message, "D2)"));
+
+  // La lista ofrecida no tiene ni un pin de mas: los 16 rotulados de la HW-394.
+  TEST_ASSERT_EQUAL_UINT32(16u, static_cast<unsigned>(FLOOD_RELAY_ALLOWED_PIN_COUNT));
+}
+
 // ---------------------------------------------------------------------------
 // Pagina web: coherencia entre los id del HTML y los que usa el script
 // ---------------------------------------------------------------------------
@@ -1421,6 +1492,7 @@ int main(int, char**) {
   RUN_TEST(test_forced_on_starts_pump_and_expires_to_auto);
   RUN_TEST(test_forced_off_keeps_pump_off_even_wet);
   RUN_TEST(test_forced_on_respects_max_on);
+  RUN_TEST(test_forced_cut_reports_pump_off_and_no_retry);
   RUN_TEST(test_invalid_reading_cuts_pump_and_recovers);
   RUN_TEST(test_parameter_validation_ranges);
   RUN_TEST(test_factory_defaults_come_from_measured_captures);
@@ -1448,6 +1520,7 @@ int main(int, char**) {
   RUN_TEST(test_config_json_carries_relays_and_tolerates_old_files);
   RUN_TEST(test_config_diff_reports_relay_changes);
   RUN_TEST(test_web_page_poll_never_refills_inputs);
+  RUN_TEST(test_pin_labels_use_board_silkscreen);
   RUN_TEST(test_web_page_ids_match_script);
   return UNITY_END();
 }

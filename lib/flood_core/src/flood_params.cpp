@@ -80,9 +80,9 @@ bool floodValidateParams(const FloodParams& params, FloodParamError& err) {
   for (uint8_t slot = 0; slot < FLOOD_RELAY_SLOTS; ++slot) {
     if (!params.relayEnabled[slot]) continue;
     const uint8_t pin = params.relayPin[slot];
-    if (pin == FLOOD_PIN_MOISTURE) return fail(err, FloodParamField::RelayPinReserved);
+    if (pin == FLOOD_PIN_MOISTURE) return fail(err, FloodParamField::RelayPinSensor);
 #if FLOOD_ENABLE_STATUS_LED
-    if (pin == FLOOD_PIN_STATUS_LED) return fail(err, FloodParamField::RelayPinReserved);
+    if (pin == FLOOD_PIN_STATUS_LED) return fail(err, FloodParamField::RelayPinLed);
 #endif
     if (!floodRelayPinAllowed(pin)) {
       return fail(err, slot == 0 ? FloodParamField::Relay1Pin : FloodParamField::Relay2Pin);
@@ -118,13 +118,15 @@ const char* floodParamErrorMessage(const FloodParamError& err) {
     case FloodParamField::ApPassword:
       return "La contrasena del WiFi debe tener entre 8 y 63 caracteres sin acentos ni simbolos de control.";
     case FloodParamField::Relay1Pin:
-      return "El pin del rele 1 no esta permitido: elige uno de 4, 5, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32 o 33.";
+      return "El pin del rele 1 tiene que estar rotulado en la placa: D4, D5, D13, D14, D16, D17, D18, D19, D21, D22, D23, D25, D26, D27, D32 o D33.";
     case FloodParamField::Relay2Pin:
-      return "El pin del rele 2 no esta permitido: elige uno de 4, 5, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32 o 33.";
-    case FloodParamField::RelayPinReserved:
-      return "Ese pin no se puede usar para un rele: es el de la sonda o el del LED de estado.";
+      return "El pin del rele 2 tiene que estar rotulado en la placa: D4, D5, D13, D14, D16, D17, D18, D19, D21, D22, D23, D25, D26, D27, D32 o D33.";
+    case FloodParamField::RelayPinSensor:
+      return "El pin de la sonda es D34 (GPIO34): no se puede usar para un rele.";
+    case FloodParamField::RelayPinLed:
+      return "D2 esta reservado para el LED de estado: no se puede usar para un rele.";
     case FloodParamField::RelayPinClash:
-      return "Los dos reles habilitados no pueden compartir el mismo pin.";
+      return "Los dos reles habilitados no pueden compartir pin.";
   }
   return "Parametros no validos.";
 }
