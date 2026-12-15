@@ -1,0 +1,170 @@
+# Uso: la interfaz web
+
+Todo se hace desde el móvil, sin instalar nada y sin Internet: el equipo levanta
+su propia red WiFi y sirve una página con el estado y los ajustes.
+
+## Entrar
+
+| Dato | Valor |
+| --- | --- |
+| Red | `FloodRelay-XXXX` (los 4 últimos dígitos de la MAC, p. ej. `FloodRelay-E874`) |
+| Contraseña | `AguaFuera2026` (se cambia desde la propia página) |
+| Dirección | **http://192.168.4.1** |
+| Portal cautivo | Sí: al unirte, el móvil suele abrir la página solo |
+
+1. Ajustes → WiFi → elige la red del equipo e introduce la contraseña.
+2. Si el móvil no abre la página solo, abre el navegador y escribe
+   **http://192.168.4.1**.
+3. Al guardar cualquier cambio se aplica al momento: **no hay que reiniciar**.
+
+El equipo admite **cuatro móviles** conectados a la vez. La red **no tiene salida a
+Internet**: mientras estés conectado a ella, el móvil no tendrá datos. Es normal.
+
+## Qué significa cada cosa en la página
+
+### Estado en vivo (se refresca solo cada segundo)
+
+| Campo | Qué es |
+| --- | --- |
+| **mV** | Lectura de la sonda en milivoltios. **La sonda es inversa: menos mV = más agua.** |
+| **Estado** | SECO, BOMBA ON, ASENTANDO, BLOQUEO SONDA, BLOQUEO CICLOS o LECTURA INVALIDA |
+| **Bomba** | Encendida o apagada (el relé) |
+| **Marcha actual** | Cuánto lleva encendida en esta tanda |
+| **Hasta el fin del ciclo** | Cuánto le queda a la tanda actual antes del descanso |
+| **Reintento en** | Cuenta atrás del descanso: cuándo volverá a intentarlo |
+| **Ciclos desde el arranque** | Tandas de achique desde que se encendió el equipo |
+| **Tiempo total de bomba** | Suma de todo lo que ha estado encendida |
+| **Encendido desde hace** | Tiempo desde el último arranque del ESP32 (si vuelve a cero solo, se ha reiniciado) |
+| **Último evento** | La última decisión que tomó el control y por qué |
+| **Móviles conectados** | Clientes WiFi conectados ahora |
+
+### Los seis estados
+
+| Estado | Qué significa | Bomba |
+| --- | --- | --- |
+| `SECO` | La sonda lee seco y el equipo está listo para arrancar | parada |
+| `BOMBA ON` | Tanda de achique en marcha | en marcha |
+| `ASENTANDO` | Acaba de parar y espera a que el agua se asiente; no evalúa la sonda | parada |
+| `BLOQUEO SONDA` | Hubo un fallo de lectura y la lectura ha vuelto; exige **seco sostenido** para rearmar | parada |
+| `BLOQUEO CICLOS` | Se alcanzó el límite de ciclos; exige **seco sostenido** para rearmar | parada |
+| `LECTURA INVALIDA` | Ahora mismo la sonda lee algo imposible (desconectada o cable roto) | parada |
+
+Los dos bloqueos **no se desbloquean solos**: hay que sacar la sonda del agua y
+dejarla seca un rato. Es a propósito: si el equipo se ha protegido, no debe
+rearmarse porque el agua siga ahí.
+
+## Los parámetros
+
+### Modo de la bomba
+
+| Botón | Qué hace |
+| --- | --- |
+| **Automático** | Manda la sonda. Es el modo normal. |
+| **Forzar encendido** | Enciende la bomba ya, sin mirar la sonda. Para probar la instalación. |
+| **Forzar apagado** | Apaga la bomba ya y no la deja arrancar. |
+
+**Los forzados caducan solos a los 10 minutos** y vuelven a Automático: así la
+bomba no se queda encendida porque alguien cerró el móvil y se olvidó del asunto.
+
+- Durante un forzado no se respetan los mínimos de encendido/apagado (es una orden
+  manual), pero **sí el máximo encendida**. Si se alcanza, la bomba se corta y **no
+  vuelve a arrancar sola**: una orden manual no debe crear un bucle. Hay que volver
+  a Automático para que el equipo retome el control.
+- Si estás probando la instalación, **vuelve a Automático al terminar**. La caducidad
+  a los 10 minutos es la red de seguridad, no el plan.
+
+### Umbrales de la sonda
+
+| Parámetro | Por defecto | Qué hace |
+| --- | --- | --- |
+| **Arranque de bomba (mojado, mV)** | **777 mV** | Si la sonda lee **≤** este valor, hay agua: arranca la bomba |
+| **Parada de bomba (seco, mV)** | **1623 mV** | Si la sonda lee **≥** este valor, está seco: para la bomba |
+
+La franja entre los dos es la **banda de histéresis** (mínimo 100 mV): evita que la
+bomba tartamudee cuando la lectura queda en un valor intermedio. Los valores de
+fábrica salen de la calibración real de esta sonda (seca 2259 mV, empapada 142 mV).
+
+### Tiempos y límites
+
+| Parámetro | Por defecto | Qué hace exactamente |
+| --- | --- | --- |
+| **Mínimo encendida** | **8 s** | Si la sonda se seca enseguida, la bomba sigue al menos este tiempo. Evita pulsos cortos que castigan el motor |
+| **Mínimo apagada entre acciones** | **20 s** | Descanso mínimo obligatorio entre una tanda y la siguiente: deja enfriar el motor y que el agua se asiente antes de volver a medir |
+| **Máximo encendida** | **120 s** | Duración de **una tanda** de achique. Al llegar, la bomba para, descansa al menos el mínimo apagado y **vuelve a intentarlo** si la sonda sigue mojada |
+| **Espera tras parar** | **5 s** | Tiempo que no se evalúa la sonda tras parar, para que el agua se asiente y no mida turbulencias |
+| **Límite de ciclos** | **0 (sin límite)** | Número máximo de **tandas seguidas** sin que la sonda se seque. Al alcanzarlo el equipo se detiene y avisa; se rearma solo cuando lee seco sostenido |
+
+### Tandas de achique: qué hace el "máximo encendida"
+
+Es el parámetro que más se malinterpreta. **No es un bloqueo.** Funciona así:
+
+```
+agua → arranca → 120 s de achique → descansa (mínimo apagado) → sigue mojado? → vuelve a arrancar
+                                                              → ya está seco? → SECO
+```
+
+- Una inundación grande se achica **en tandas**, no con el motor girando sin parar.
+- El **único tope duro** es el **límite de ciclos**: si está puesto (> 0) y se
+  alcanza, el equipo entra en `BLOQUEO CICLOS` y ahí sí exige seco sostenido para
+  rearmar. Con el valor de fábrica (0) las tandas son indefinidas.
+- Si el agua no baja y no has puesto límite de ciclos, el equipo **lo seguirá
+  intentando**: ese es el parámetro que convierte "no baja" en un aviso en la página.
+
+## Calibración en sitio desde la página
+
+1. Saca la sonda del agua, sécala y espera unos segundos. Pulsa **Capturar como SECO**.
+2. Mete la sonda en agua hasta donde vaya a estar en servicio (no solo la punta) y
+   pulsa **Capturar como MOJADO**.
+3. Los umbrales se recalculan solos y se guardan en memoria permanente.
+
+Una captura se **rechaza** si la separación entre las dos es menor de 400 mV o si
+queda invertida (seco tiene que leer más que mojado). Es lo que impide dejar el
+equipo con una calibración que haría oscilar el relé.
+
+**Recalibra siempre** que cambies la sonda, el cable o la posición de la sonda.
+
+## Copias de seguridad: exportar e importar
+
+- **Exportar configuración** descarga `floodrelay-config.json` con umbrales,
+  tiempos, límite de ciclos, red WiFi y las capturas de calibración. Hay una casilla
+  para **excluir la contraseña del WiFi** (desmarcada por defecto: es tu red local).
+- **Importar** acepta el archivo o el JSON pegado en el cuadro de texto. Se valida
+  **todo** antes de aplicar nada: un archivo inválido no deja la configuración a
+  medias. Antes de aplicar ves un resumen de lo que cambia y hay que confirmar.
+
+Útil para: guardar la configuración antes de tocar algo, clonar el equipo si algún
+día montas un segundo, y recuperarte de una calibración mal hecha.
+
+## Valores de fábrica
+
+Tres botones, de menos a más destructivo:
+
+| Botón | Qué restaura |
+| --- | --- |
+| **Restaurar umbrales de fábrica** | Solo los dos umbrales de la sonda |
+| **Restaurar tiempos de fábrica** | Solo los tiempos y el límite de ciclos |
+| **Restaurar valores de fábrica** | Todo, **incluida la calibración**. No cambia la contraseña del WiFi |
+
+## Si olvidas la contraseña del WiFi
+
+Con el equipo **ya arrancado**, mantén pulsado el botón **BOOT** de la placa
+**5 segundos**. La contraseña vuelve a `AguaFuera2026` sin tocar la calibración ni
+los umbrales.
+
+**No vale pulsarlo mientras se enciende**: en ese momento el chip entra en modo
+flasheo en vez de arrancar el firmware. Primero que arranque, luego pulsas.
+
+Plan B: el puerto serie imprime SSID, contraseña e IP al arrancar y con el comando
+`p` (115200 baudios).
+
+## Consola serie (último recurso)
+
+A 115200 baudios, un carácter + Enter: `d` captura SECO, `w` captura MOJADO, `p`
+imprime configuración y WiFi, `s` imprime el estado, `i` imprime el acceso, `r`
+restaura de fábrica y `h` da la ayuda. Los comandos de serie y la web operan sobre
+**la misma configuración**.
+
+---
+
+Para montar el equipo: [montaje.md](montaje.md). Para lo que da miedo:
+[seguridad.md](seguridad.md).
