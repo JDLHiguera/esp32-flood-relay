@@ -79,6 +79,8 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
 </header>
 <main>
 
+  <div class="warn" id="offlineWarn"></div>
+
   <section class="card">
     <div class="badge" id="stateBadge">Conectando…</div>
     <div class="mv" style="margin-top:12px"><span id="mv">—</span><small>mV</small></div>
@@ -166,7 +168,7 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
   <section class="card" style="margin-top:14px">
     <h2>Calibración en sitio</h2>
     <p class="hint" style="margin-top:0">Lectura actual: <b id="calMv">—</b>. Capturas guardadas:
-      SECO <b id="capDry">—</b> · MOJADO <b id="capWet">—</b> <span id="calState"></span></p>
+      SECO <b id="calDryValue">—</b> · MOJADO <b id="calWetValue">—</b> <span id="calState"></span></p>
     <div class="btns two">
       <button id="capDryBtn">Capturar como SECO</button>
       <button id="capWetBtn">Capturar como MOJADO</button>
@@ -203,7 +205,12 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
 (function(){
   var $ = function(id){ return document.getElementById(id); };
   var NUM_FIELDS = ['wetOnMv','dryOffMv','minOnSec','minOffSec','maxOnSec','settleSec','maxCycles'];
-  var dirty = false, timer = null, status = null;
+  var REQUIRED_IDS = NUM_FIELDS.concat(['apPassword','stateBadge','mv','pump','run','maxon','cycles',
+    'total','uptime','reason','clients','calMv','calDryValue','calWetValue','calState','warn',
+    'offlineWarn','btnAuto','btnOn','btnOff','modeHint','ssid','ssidHead','fwHead','save',
+    'resetThresholds','resetTimes','exportBtn','fileInput','importText','importBtn','factoryBtn',
+    'excluirClave','toast']);
+  var dirty = false, timer = null, status = null, online = false;
 
   function fmt(sec){
     sec = Math.max(0, Math.round(sec));
@@ -235,8 +242,37 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
     });
   }
 
+  // Rellena los inputs con la configuracion del servidor. Siempre lo PRIMERO:
+  // si algo cosmetico fallara despues, los campos ya tienen su valor.
+  function applyConfigToInputs(cfg){
+    if (!cfg) return;
+    NUM_FIELDS.forEach(function(id){
+      if (typeof cfg[id] === 'number') $(id).value = cfg[id];
+    });
+    if (typeof cfg.apPassword === 'string' && document.activeElement !== $('apPassword')) {
+      $('apPassword').value = cfg.apPassword;
+    }
+    updateMarkers();
+  }
+
+  function setOnline(nowOnline, message){
+    online = nowOnline;
+    var banner = $('offlineWarn');
+    banner.textContent = nowOnline ? '' : (message || 'No se pudo leer la configuración del equipo: los campos NO están actualizados y el guardado está bloqueado hasta que vuelva la conexión.');
+    banner.className = 'warn' + (nowOnline ? '' : ' show');
+    ['save','resetThresholds','resetTimes','importBtn','exportBtn'].forEach(function(id){
+      $(id).disabled = !nowOnline;
+    });
+  }
+
   function render(d){
     status = d;
+    applyConfigToInputs(d.config);
+    updateStatusView(d);
+    setOnline(true);
+  }
+
+  function updateStatusView(d){
     $('ssidHead').textContent = d.device || '—';
     $('fwHead').textContent = d.fw || '—';
     $('ssid').value = d.device || '';
@@ -250,8 +286,8 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
     $('reason').textContent = d.reason;
     $('clients').textContent = d.apClients;
     $('calMv').textContent = d.mv + ' mV';
-    $('calDry').textContent = d.dryCaptureMv ? d.dryCaptureMv + ' mV' : '—';
-    $('capWet').textContent = d.wetCaptureMv ? d.wetCaptureMv + ' mV' : '—';
+    $('calDryValue').textContent = d.dryCaptureMv ? d.dryCaptureMv + ' mV' : '—';
+    $('calWetValue').textContent = d.wetCaptureMv ? d.wetCaptureMv + ' mV' : '—';
     $('calState').textContent = d.calibrated ? '(calibrado en sitio)' : '(valores de fábrica)';
 
     var badge = $('stateBadge'), cls = '';
@@ -275,18 +311,27 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
       ? 'Automático: manda la sonda. Los forzados son para probar y <b>caducan solos a los 10 minutos</b>.'
       : '<b>' + d.mode + '</b>: vuelve a Automático en ' + fmt(d.forceRemainingSec) + '.';
 
-    if (!dirty) {
-      NUM_FIELDS.forEach(function(id){ $(id).value = d.config[id]; });
-      if (document.activeElement !== $('apPassword')) $('apPassword').value = d.config.apPassword;
-      updateMarkers();
-    }
+  }
+
+  function fetchStatus(){
+    return fetch('/api/status', {cache:'no-store'}).then(function(r){
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
+  }
+
+  function refreshNow(){
+    return fetchStatus().then(render).catch(function(){
+      setOnline(false);
+      return null;
+    });
   }
 
   function poll(){
-    fetch('/api/status', {cache:'no-store'})
-      .then(function(r){ return r.json(); })
+    fetchStatus()
       .then(render)
       .catch(function(){
+        setOnline(false);
         $('stateBadge').textContent = 'Sin conexión';
         $('stateBadge').className = 'badge bad';
       })
@@ -342,9 +387,12 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
       return putDoc(doc, false).then(function(res){
         if (!res.ok) { toast(res.error || 'No se pudo aplicar', true); return; }
         dirty = false;
-        toast(res.passwordChanged
-          ? 'Guardado. La red WiFi se reinicia: reconéctate con la nueva contraseña.'
-          : 'Guardado (' + res.applied + ' cambios)');
+        // Se repuebla desde el servidor, no desde lo que creemos haber enviado.
+        return refreshNow().then(function(){
+          toast(res.passwordChanged
+            ? 'Guardado. La red WiFi se reinicia: reconéctate con la nueva contraseña.'
+            : 'Guardado (' + res.applied + ' cambios)');
+        });
       });
     });
   }
@@ -417,6 +465,14 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
       .then(function(r){ return r.json(); })
       .then(function(d){ toast(d.ok ? okMessage : (d.error || 'No se pudo'), !d.ok); })
       .catch(function(){ toast('Sin conexión con el equipo', true); });
+  }
+
+  var missing = REQUIRED_IDS.filter(function(id){ return !$(id); });
+  if (missing.length) {
+    setOnline(false, 'Página incompatible con el firmware (faltan ' + missing.join(', ') +
+      '). Reinicia el equipo o recarga la página.');
+  } else {
+    setOnline(false, 'Leyendo la configuración del equipo…');
   }
 
   poll();

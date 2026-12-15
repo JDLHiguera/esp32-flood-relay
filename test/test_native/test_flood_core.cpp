@@ -10,6 +10,7 @@
 #include <unity.h>
 
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -26,6 +27,14 @@
 #include "flood_hold.h"
 #include "flood_params.h"
 #include "flood_sensor.h"
+
+// La pagina web se compila en el host solo para comprobar que los id del HTML y
+// los que usa el script coinciden (un id que no casa deja los campos vacios en
+// silencio, que es exactamente el fallo que aparecio en la placa real).
+#ifndef PROGMEM
+#define PROGMEM
+#endif
+#include "../../src/web_page.h"
 
 namespace {
 
@@ -600,6 +609,15 @@ void test_concurrent_config_updates_do_not_break_control() {
   std::atomic<uint32_t> published{0};
   std::atomic<uint32_t> rejected{0};
 
+  // Publicacion inicial sincrona: asi el lazo ve siempre al menos un cambio,
+  // sin depender de como de rapido arranque el hilo escritor.
+  {
+    FloodParams first = floodFactoryParams();
+    first.minOnMs = 5000;
+    std::lock_guard<std::mutex> guard(mutex);
+    channel.publish(first);
+  }
+
   std::thread writer([&]() {
     for (uint32_t i = 0; i < 3000; ++i) {
       FloodParams p = floodFactoryParams();
@@ -621,7 +639,7 @@ void test_concurrent_config_updates_do_not_break_control() {
         channel.publish(p);
       }
       ++published;
-      std::this_thread::sleep_for(std::chrono::microseconds(200));
+      std::this_thread::yield();
     }
   });
 
@@ -629,7 +647,9 @@ void test_concurrent_config_updates_do_not_break_control() {
   uint32_t lastMoisture = 0;
   FloodTelemetry publishedTelemetry;
 
+  uint32_t iterations = 0;
   for (uint32_t now = DT_MS; now <= 10000; now += DT_MS) {
+    if ((++iterations % 50) == 0) std::this_thread::yield();
     FloodParams incoming;
     bool changed = false;
     {
@@ -901,6 +921,66 @@ void test_section_resets_keep_the_rest() {
   TEST_ASSERT_EQUAL_STRING("MiClaveLarga1", thresholds.apPassword);
 }
 
+
+// ---------------------------------------------------------------------------
+// Pagina web: coherencia entre los id del HTML y los que usa el script
+// ---------------------------------------------------------------------------
+
+void test_web_page_ids_match_script() {
+  const std::string html(FLOOD_INDEX_HTML);
+  TEST_ASSERT_TRUE(html.size() > 5000);
+
+  // Todos los $('id') literales del script tienen su id="id" en el HTML.
+  // Los que se construyen concatenando ($('def' + cap(id))) no se comprueban.
+  const std::string marker = "$('";
+  size_t pos = 0;
+  uint32_t checked = 0;
+  while ((pos = html.find(marker, pos)) != std::string::npos) {
+    size_t cursor = pos + marker.size();
+    std::string id;
+    while (cursor < html.size() &&
+           (std::isalnum(static_cast<unsigned char>(html[cursor])) || html[cursor] == '_')) {
+      id += html[cursor++];
+    }
+    const bool literal = cursor + 1 < html.size() && html[cursor] == '\'' && html[cursor + 1] == ')';
+    if (!literal || id.empty()) {
+      pos = cursor;
+      continue;
+    }
+    const std::string needle = "id=\"" + id + "\"";
+    if (html.find(needle) == std::string::npos) {
+      std::printf("[web] el script usa $('%s') pero no existe id=\"%s\"\n", id.c_str(), id.c_str());
+    }
+    TEST_ASSERT_TRUE(html.find(needle) != std::string::npos);
+    ++checked;
+    pos = cursor;
+  }
+  std::printf("[web] ids comprobados: %u\n", static_cast<unsigned>(checked));
+  TEST_ASSERT_GREATER_THAN_UINT32(20, checked);
+
+  // Los campos de tiempos y limites tienen que estar todos en el HTML.
+  const char* fields[] = {"wetOnMv", "dryOffMv", "minOnSec", "minOffSec",
+                          "maxOnSec", "settleSec", "maxCycles", "apPassword"};
+  for (size_t i = 0; i < sizeof(fields) / sizeof(fields[0]); ++i) {
+    const std::string needle = std::string("id=\"") + fields[i] + "\"";
+    TEST_ASSERT_TRUE(html.find(needle) != std::string::npos);
+    std::string capitalized(fields[i]);
+    capitalized[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(capitalized[0])));
+    const std::string defNeedle = std::string("id=\"def") + capitalized + "\"";
+    if (std::string(fields[i]) != "apPassword") {
+      TEST_ASSERT_TRUE(html.find(defNeedle) != std::string::npos);
+    }
+  }
+
+  // El relleno de campos va antes que el resto del pintado y hay aviso de
+  // conexion perdida: si esto desaparece, vuelve el fallo de los campos vacios.
+  TEST_ASSERT_NOT_NULL(std::strstr(FLOOD_INDEX_HTML, "function applyConfigToInputs"));
+  TEST_ASSERT_NOT_NULL(std::strstr(FLOOD_INDEX_HTML, "applyConfigToInputs(d.config);"));
+  TEST_ASSERT_NOT_NULL(std::strstr(FLOOD_INDEX_HTML, "function setOnline"));
+  TEST_ASSERT_NOT_NULL(std::strstr(FLOOD_INDEX_HTML, "id=\"offlineWarn\""));
+  TEST_ASSERT_NOT_NULL(std::strstr(FLOOD_INDEX_HTML, "refreshNow()"));
+}
+
 }  // namespace
 
 void setUp(void) {}
@@ -937,5 +1017,6 @@ int main(int, char**) {
   RUN_TEST(test_import_rejected_leaves_config_untouched);
   RUN_TEST(test_config_diff_reports_changes);
   RUN_TEST(test_section_resets_keep_the_rest);
+  RUN_TEST(test_web_page_ids_match_script);
   return UNITY_END();
 }
