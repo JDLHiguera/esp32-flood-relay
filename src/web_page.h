@@ -128,8 +128,8 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
   <section class="card">
     <h2>Tiempos y límites</h2>
     <div class="row">
-      <label id="lblMinOnSec"><span>Mínimo encendida (s)<b class="tag">modificado</b></span>
-        <input type="number" id="minOnSec" min="2" max="300" step="1" inputmode="numeric">
+      <label id="lblMinOnSec"><span>Mínimo encendida (antirrebote) (s)<b class="tag">modificado</b></span>
+        <input type="number" id="minOnSec" min="0" max="300" step="1" inputmode="numeric">
         <em class="def" id="defMinOnSec"></em></label>
       <label id="lblMinOffSec"><span>Mínimo apagada entre acciones (s)<b class="tag">modificado</b></span>
         <input type="number" id="minOffSec" min="0" max="3600" step="1" inputmode="numeric">
@@ -151,6 +151,10 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
     apagada</b> es el "si no le ha dado tiempo a vaciarse": impide re-arrancar antes de tiempo. El
     <b>límite de ciclos</b> es el único tope duro: apaga y avisa si tras N tandas el agua no baja;
     0 lo desactiva.</p>
+    <p class="hint">El <b>mínimo encendida</b> es sólo un antirrebote: evita que un parpadeo de la
+    lectura corte la bomba recién arrancada. No es una protección y nunca puede mantener la bomba
+    encendida más allá del máximo (ese corte se evalúa siempre antes). Si la bomba se queda girando
+    en seco, ponlo a <b>0</b> (desactivado).</p>
     <button class="ghost" id="resetTimes">Restaurar tiempos de fábrica</button>
   </section>
 

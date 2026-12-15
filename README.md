@@ -157,7 +157,7 @@ fábrica: no tocan la calibración ni la contraseña del WiFi.
 | --- | --- | --- | --- |
 | Arranque de bomba (mojado) | 0 – 3300 mV | **777 mV** | Sonda **≤** este valor ⇒ arranca la bomba |
 | Parada de bomba (seco) | 0 – 3300 mV | **1623 mV** | Sonda **≥** este valor ⇒ para la bomba. Debe superar al de arranque en **más de 100 mV** |
-| Mínimo encendida | 2 – 300 s | **8 s** | La bomba nunca hace pulsos cortos (el taladro es carga inductiva) |
+| Mínimo encendida (antirrebote) | 0 – 300 s | **3 s** | Solo evita que un parpadeo de la lectura corte la bomba recién arrancada. **0 = desactivado** |
 | Mínimo apagada | 0 – 3600 s | **20 s** | Tiempo mínimo entre parada y siguiente arranque ("si no le ha dado tiempo a vaciarse") |
 | Máximo encendida | 10 – 3600 s | **120 s** | Duración de una **tanda** de achique: al llegar, la bomba descansa al menos el mínimo apagado y reintenta si sigue habiendo agua. Debe ser mayor que el mínimo encendida |
 | Espera tras parar | 0 – 60 s | **5 s** | Deja que el agua se asiente antes de volver a mirar la sonda |
@@ -335,6 +335,10 @@ se rinde tras un solo intento.
 - El motivo en el estado es `máximo encendido alcanzado: descanso y nuevo
   intento` (`MaxOnCycleEnd`), distinto de `sonda seca -> para bomba`, y la
   página muestra la cuenta atrás del reintento.
+- **Orden de prioridad**: el corte por máximo encendido se evalúa **antes que
+  cualquier otra regla**, así que `MIN_ON` nunca puede mantener la bomba
+  encendida más allá del tope. `MIN_ON` solo puede *retrasar* la parada por
+  seco unos segundos, nada más.
 - El **único tope duro** es el *límite de ciclos*: si está configurado (> 0) y se
   alcanza, el equipo entra en `BLOQUEO CICLOS` y **ahí sí** exige leer seco
   sostenido para rearmar. Con el valor de fábrica (0) los ciclos son indefinidos,
@@ -342,6 +346,24 @@ se rinde tras un solo intento.
 - En **modo forzado** el corte por máximo encendido sí es definitivo: la bomba
   queda apagada y no se re-arranca sola hasta cambiar de modo (una orden manual
   no debe crear un bucle).
+
+### Mínimo encendida: antirrebote, no protección
+
+`MIN_ON` (3 s de fábrica) es un **antirrebote**: si la sonda se seca justo
+después de arrancar, la bomba sigue unos segundos para que un parpadeo de la
+lectura no la corte. No protege de nada más y **nunca gana al máximo encendido**,
+que se evalúa antes.
+
+El compromiso, explícito:
+
+- **Más `MIN_ON`** → menos arranques (mejor para los contactos del relé y para el
+  motor), pero **más segundos de marcha en seco** si el agua ya se había ido.
+- **Menos `MIN_ON`** (o **0**, desactivado) → la bomba para en cuanto la lectura
+  se seca, a costa de más conmutaciones si la sonda oscila.
+
+Con la banda de histéresis de esta unidad (846 mV) y la espera de asentamiento,
+el riesgo de tartamudeo ya es bajo, así que el valor de fábrica es corto y
+desactivable.
 
 ### Protección de la carga inductiva
 

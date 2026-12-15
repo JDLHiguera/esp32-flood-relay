@@ -98,7 +98,9 @@ void FloodController::update(uint32_t nowMs, uint32_t moistureMv) {
     wet_ = false;
   }
 
-  // 4) Tope de un ciclo de bombeo (MAX_ON).
+  // 4) Tope de un ciclo de bombeo (MAX_ON). Se evalua ANTES que MIN_ON y que
+  //    cualquier otra regla: el tope gana siempre. MIN_ON solo puede retrasar
+  //    la parada por seco, nunca mantener la bomba mas alla de este tope.
   //    En modo automatico NO es un bloqueo: cierra el ciclo, deja descansar al
   //    menos MIN_OFF y, si la sonda sigue mojada, vuelve a intentarlo. Asi una
   //    inundacion grande se achica en tandas sin freir el motor.

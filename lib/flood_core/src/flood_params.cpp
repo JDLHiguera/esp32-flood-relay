@@ -79,7 +79,7 @@ const char* floodParamErrorMessage(const FloodParamError& err) {
     case FloodParamField::Hysteresis:
       return "El umbral de parada debe superar en mas de 100 mV al de arranque: esa banda evita que la bomba tartamudee.";
     case FloodParamField::MinOn:
-      return "El tiempo minimo encendido debe estar entre 2 y 300 segundos.";
+      return "El tiempo minimo encendido (antirrebote) debe estar entre 0 y 300 segundos; 0 lo desactiva.";
     case FloodParamField::MinOff:
       return "El tiempo minimo apagado debe estar entre 0 y 3600 segundos.";
     case FloodParamField::MaxOn:

@@ -85,8 +85,12 @@ constexpr uint16_t FLOOD_INVALID_READINGS = 5;
 // histeresis + tiempo minimo encendido + tiempo minimo apagado.
 // Todos son configurables desde la pagina web (y desde el puerto serie).
 
-// Tiempo minimo que la bomba queda encendida aunque la sonda se seque antes.
-constexpr uint32_t FLOOD_MIN_ON_MS = 8000;
+// Antirrebote de arranque: tiempo minimo que la bomba queda encendida aunque la
+// sonda se seque de inmediato (evita que un parpadeo de la lectura corte la
+// bomba recien arrancada). NO es una proteccion: MIN_ON solo puede retrasar la
+// parada por seco, nunca mantener la bomba mas alla de FLOOD_MAX_ON_MS, que se
+// evalua antes. 0 lo desactiva.
+constexpr uint32_t FLOOD_MIN_ON_MS = 3000;
 
 // Tiempo minimo entre parada y siguiente arranque (evita re-arranques cortos).
 constexpr uint32_t FLOOD_MIN_OFF_MS = 20000;

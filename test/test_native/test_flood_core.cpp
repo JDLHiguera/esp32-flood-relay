@@ -245,6 +245,49 @@ void test_max_on_ends_cycle_and_retries_while_wet() {
   TEST_ASSERT_GREATER_OR_EQUAL_UINT32(s.minOffMs, offMs);
 }
 
+
+// ---------------------------------------------------------------------------
+// MIN_ON es antirrebote: no es una proteccion y MAX_ON gana siempre
+// ---------------------------------------------------------------------------
+
+void test_min_on_zero_disables_antirebote() {
+  FloodSettings s = testSettings();
+  s.minOnMs = 0;
+  Sim sim(s);
+
+  sim.run(WET_MV, 500);
+  TEST_ASSERT_TRUE(sim.status().pumpOn);
+
+  sim.run(DRY_MV, 1000);  // se seca: para sin esperar minimo
+  TEST_ASSERT_FALSE(sim.status().pumpOn);
+  TEST_ASSERT_EQUAL(1u, sim.onIntervals().size());
+  const uint32_t onMs = intervalLength(sim.onIntervals()[0]);
+  TEST_ASSERT_LESS_OR_EQUAL_UINT32(500 + 3 * DT_MS, onMs);
+}
+
+void test_min_on_never_extends_a_run_past_max_on() {
+  FloodSettings s = testSettings();
+  s.minOnMs = 9500;    // casi el tope
+  s.maxOnMs = 10000;
+  Sim sim(s);
+
+  sim.run(WET_MV, s.maxOnMs + 200);  // mojado sostenido hasta el tope
+  TEST_ASSERT_FALSE(sim.onIntervals().empty());
+  const uint32_t onMs = intervalLength(sim.onIntervals()[0]);
+  // El tope manda: nunca se queda mas alla de MAX_ON aunque MIN_ON este cerca.
+  TEST_ASSERT_LESS_OR_EQUAL_UINT32(s.maxOnMs + 3 * DT_MS, onMs);
+  TEST_ASSERT_GREATER_OR_EQUAL_UINT32(s.maxOnMs, onMs);
+  TEST_ASSERT_EQUAL(asInt(FloodReason::MaxOnCycleEnd), asInt(sim.status().reason));
+
+  // Y con MIN_ON activo, un secado rapido no alarga la marcha mas de MIN_ON.
+  Sim sim2(s);
+  sim2.run(WET_MV, 300);
+  sim2.run(DRY_MV, 12000);
+  const uint32_t onMs2 = intervalLength(sim2.onIntervals()[0]);
+  TEST_ASSERT_GREATER_OR_EQUAL_UINT32(s.minOnMs, onMs2);
+  TEST_ASSERT_LESS_OR_EQUAL_UINT32(s.minOnMs + 5 * DT_MS, onMs2);
+}
+
 // ---------------------------------------------------------------------------
 // Sensor que oscila: el rele no debe hacer chatter
 // ---------------------------------------------------------------------------
@@ -470,7 +513,7 @@ void test_parameter_validation_ranges() {
   TEST_ASSERT_EQUAL(asInt(FloodParamField::Hysteresis), asInt(err.field));
 
   p = floodFactoryParams();
-  p.minOnMs = 1000;  // por debajo de 2 s
+  p.minOnMs = 400000;  // por encima de 300 s
   TEST_ASSERT_FALSE(floodValidateParams(p, err));
   TEST_ASSERT_EQUAL(asInt(FloodParamField::MinOn), asInt(err.field));
 
@@ -549,8 +592,11 @@ void test_factory_defaults_come_from_measured_captures() {
 }
 
 void test_defaults_are_coherent() {
-  // Carga inductiva (taladro): nada de ciclos cortos de fabrica.
-  TEST_ASSERT_GREATER_OR_EQUAL_UINT32(5000, FLOOD_MIN_ON_MS);
+  // El minimo encendido es antirrebote: corto por defecto y desactivable.
+  TEST_ASSERT_LESS_OR_EQUAL_UINT32(5000, FLOOD_MIN_ON_MS);
+  TEST_ASSERT_GREATER_OR_EQUAL_UINT32(2000, FLOOD_MIN_ON_MS);
+  TEST_ASSERT_EQUAL_UINT32(0, FLOOD_P_MIN_ON_MS_MIN);  // 0 = desactivado
+  // Carga inductiva (taladro): nada de ciclos cortos entre arranques.
   TEST_ASSERT_GREATER_OR_EQUAL_UINT32(10000, FLOOD_MIN_OFF_MS);
   TEST_ASSERT_GREATER_OR_EQUAL_UINT32(FLOOD_SETTLE_MS, FLOOD_MIN_OFF_MS);
   TEST_ASSERT_GREATER_THAN_UINT32(FLOOD_MIN_ON_MS, FLOOD_MAX_ON_MS);
@@ -845,8 +891,8 @@ void test_import_rejects_invalid_documents() {
   cases.push_back({docJson("\"wetOnMv\":1600,\"dryOffMv\":1650,\"minOnSec\":8,\"minOffSec\":20,"
                            "\"maxOnSec\":120,\"settleSec\":5,\"maxCycles\":0"),
                    FloodConfigErrorCode::BadRelation});
-  cases.push_back({docJson("\"wetOnMv\":777,\"dryOffMv\":1623,\"minOnSec\":1,\"minOffSec\":20,"
-                           "\"maxOnSec\":120,\"settleSec\":5,\"maxCycles\":0"),
+  cases.push_back({docJson("\"wetOnMv\":777,\"dryOffMv\":1623,\"minOnSec\":400,\"minOffSec\":20,"
+                           "\"maxOnSec\":600,\"settleSec\":5,\"maxCycles\":0"),
                    FloodConfigErrorCode::OutOfRange});
   cases.push_back({docJson("\"wetOnMv\":777,\"dryOffMv\":1623,\"minOnSec\":8,\"minOffSec\":20,"
                            "\"maxOnSec\":5,\"settleSec\":5,\"maxCycles\":0"),
@@ -931,7 +977,7 @@ void test_config_diff_reports_changes() {
   const size_t count = floodConfigDiff(current, next, changes, 8);
   TEST_ASSERT_EQUAL_UINT32(3, static_cast<uint32_t>(count));
   TEST_ASSERT_EQUAL(asInt(FloodConfigField::MinOnSec), asInt(changes[0].field));
-  TEST_ASSERT_EQUAL_UINT32(8, changes[0].fromValue);
+  TEST_ASSERT_EQUAL_UINT32(floodFactoryParams().minOnMs / 1000, changes[0].fromValue);
   TEST_ASSERT_EQUAL_UINT32(30, changes[0].toValue);
   TEST_ASSERT_EQUAL(asInt(FloodConfigField::MaxCycles), asInt(changes[1].field));
   TEST_ASSERT_EQUAL(asInt(FloodConfigField::ApPassword), asInt(changes[2].field));
@@ -1034,6 +1080,8 @@ int main(int, char**) {
   RUN_TEST(test_low_voltage_means_water);
   RUN_TEST(test_min_on_holds_pump_until_minimum_run_time);
   RUN_TEST(test_min_off_delays_restart);
+  RUN_TEST(test_min_on_zero_disables_antirebote);
+  RUN_TEST(test_min_on_never_extends_a_run_past_max_on);
   RUN_TEST(test_max_on_ends_cycle_and_retries_while_wet);
   RUN_TEST(test_oscillating_sensor_does_not_chatter);
   RUN_TEST(test_millis_rollover_does_not_break_timers);

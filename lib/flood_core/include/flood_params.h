@@ -26,7 +26,7 @@ struct FloodParams {
 // Rangos aceptados. La web muestra los mismos numeros en los campos.
 constexpr uint32_t FLOOD_P_MV_MIN = 0;
 constexpr uint32_t FLOOD_P_MV_MAX = 3300;
-constexpr uint32_t FLOOD_P_MIN_ON_MS_MIN = 2000;      // 2 s
+constexpr uint32_t FLOOD_P_MIN_ON_MS_MIN = 0;         // 0 s = antirrebote desactivado
 constexpr uint32_t FLOOD_P_MIN_ON_MS_MAX = 300000;    // 300 s
 constexpr uint32_t FLOOD_P_MIN_OFF_MS_MIN = 0;        // 0 s
 constexpr uint32_t FLOOD_P_MIN_OFF_MS_MAX = 3600000;  // 3600 s
