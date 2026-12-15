@@ -90,18 +90,27 @@ constexpr uint16_t FLOOD_INVALID_READINGS = 5;
 // bomba recien arrancada). NO es una proteccion: MIN_ON solo puede retrasar la
 // parada por seco, nunca mantener la bomba mas alla de FLOOD_MAX_ON_MS, que se
 // evalua antes. 0 lo desactiva.
-constexpr uint32_t FLOOD_MIN_ON_MS = 3000;
+constexpr uint32_t FLOOD_MIN_ON_MS = 1000;
 
-// Tiempo minimo entre parada y siguiente arranque (evita re-arranques cortos).
-constexpr uint32_t FLOOD_MIN_OFF_MS = 20000;
+// Descanso entre tandas: 5 minutos de fabrica. Perfil de trabajo pensado para
+// una bomba que achica rapido: tandas cortas (maximo encendido 5 s) y muy
+// espaciadas. Ojo: es un ciclo de trabajo de ~1.7 %, con una bomba lenta el
+// agua puede subir mas rapido de lo que baja.
+constexpr uint32_t FLOOD_MIN_OFF_MS = 300000;
 
-// Proteccion de marcha en seco: corte de seguridad aunque la sonda siga
-// mojada (sonda colgada, agua que no baja, sensor en corto...).
-constexpr uint32_t FLOOD_MAX_ON_MS = 120000;
+// Duracion de una tanda de achique. Al llegar, la bomba descansa y reintenta
+// (ver flood_controller). Tambien es el corte de marcha en seco: nunca se queda
+// encendida mas que esto.
+constexpr uint32_t FLOOD_MAX_ON_MS = 5000;
 
-// Tras parar la bomba se espera a que el agua se asiente antes de volver a
-// evaluar la sonda (si no, el propio oleaje del achique re-dispara la bomba).
-constexpr uint32_t FLOOD_SETTLE_MS = 5000;
+// Asentamiento: NO es configurable (es una constante interna a proposito).
+// Con un minimo apagado de varios minutos es un numero que no cambia nada
+// visible en la web, pero si es importante para otra cosa: los bloqueos
+// (BLOQUEO SONDA y BLOQUEO CICLOS) solo se rearman tras leer SECO de forma
+// CONTINUADA durante este tiempo, para no rearmar con un pico de ruido.
+// Tambien es la espera, tras parar la bomba, antes de volver a evaluar la
+// sonda (el oleaje del achique re-dispararia la bomba).
+constexpr uint32_t kSettleMs = 5000;
 
 // Limite de ciclos: 0 = sin limite. Con N > 0, tras N arranques no se vuelve a
 // arrancar hasta que la sonda lea seco (ver estado BLOQUEO CICLOS).

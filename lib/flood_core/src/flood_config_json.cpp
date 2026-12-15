@@ -195,9 +195,6 @@ void mapParamError(const FloodParamError& paramError, FloodConfigError& err) {
     case FloodParamField::MaxOn:
       setError(err, FloodConfigErrorCode::OutOfRange, "params.maxOnSec");
       break;
-    case FloodParamField::Settle:
-      setError(err, FloodConfigErrorCode::OutOfRange, "params.settleSec");
-      break;
     case FloodParamField::MaxOnVsMinOn:
       setError(err, FloodConfigErrorCode::BadRelation, "params.maxOnSec");
       break;
@@ -214,12 +211,13 @@ void mapParamError(const FloodParamError& paramError, FloodConfigError& err) {
 }
 
 // Parsea el objeto "params" sobre un FloodParams ya inicializado.
-bool parseParams(Reader& reader, FloodParams& params, bool& hasPassword, FloodConfigError& err) {
+bool parseParams(Reader& reader, FloodParams& params, bool& hasPassword, bool& legacySettle,
+                 FloodConfigError& err) {
   if (!reader.eat('{')) {
     setError(err, FloodConfigErrorCode::WrongType, "params");
     return false;
   }
-  bool seen[8] = {false, false, false, false, false, false, false, false};
+  bool seen[7] = {false, false, false, false, false, false, false};
   if (reader.eat('}')) {
     setError(err, FloodConfigErrorCode::MissingField, "params");
     return false;
@@ -233,8 +231,7 @@ bool parseParams(Reader& reader, FloodParams& params, bool& hasPassword, FloodCo
     uint32_t value = 0;
     if (strcmp(key, "wetOnMv") == 0 || strcmp(key, "dryOffMv") == 0 ||
         strcmp(key, "minOnSec") == 0 || strcmp(key, "minOffSec") == 0 ||
-        strcmp(key, "maxOnSec") == 0 || strcmp(key, "settleSec") == 0 ||
-        strcmp(key, "maxCycles") == 0) {
+        strcmp(key, "maxOnSec") == 0 || strcmp(key, "maxCycles") == 0) {
       if (!reader.readUnsigned(value)) {
         char path[FLOOD_CONFIG_FIELD_NAME + 8];
         snprintf(path, sizeof(path), "params.%s", key);
@@ -257,12 +254,9 @@ bool parseParams(Reader& reader, FloodParams& params, bool& hasPassword, FloodCo
       } else if (strcmp(key, "maxOnSec") == 0) {
         params.maxOnMs = value * 1000UL;
         index = 4;
-      } else if (strcmp(key, "settleSec") == 0) {
-        params.settleMs = value * 1000UL;
-        index = 5;
       } else {
         params.maxCycles = static_cast<uint16_t>(value > 0xFFFF ? 0xFFFF : value);
-        index = 6;
+        index = 5;
       }
       seen[index] = true;
     } else if (strcmp(key, "apPassword") == 0) {
@@ -273,8 +267,15 @@ bool parseParams(Reader& reader, FloodParams& params, bool& hasPassword, FloodCo
       }
       strncpy(params.apPassword, password, sizeof(params.apPassword) - 1);
       params.apPassword[sizeof(params.apPassword) - 1] = '\0';
-      seen[7] = true;
       hasPassword = true;
+    } else if (strcmp(key, "settleSec") == 0) {
+      // Campo de la version 1: se acepta, se valida como numero y se IGNORA.
+      uint32_t ignored = 0;
+      if (!reader.readUnsigned(ignored)) {
+        setError(err, FloodConfigErrorCode::WrongType, "params.settleSec");
+        return false;
+      }
+      legacySettle = true;
     } else if (strcmp(key, "apSsid") == 0) {
       char ignored[33];
       if (!reader.readString(ignored, sizeof(ignored))) {
@@ -296,8 +297,7 @@ bool parseParams(Reader& reader, FloodParams& params, bool& hasPassword, FloodCo
 
   // Campos obligatorios dentro de params.
   static const char* kRequired[] = {"params.wetOnMv", "params.dryOffMv", "params.minOnSec",
-                                    "params.minOffSec", "params.maxOnSec", "params.settleSec",
-                                    "params.maxCycles"};
+                                    "params.minOffSec", "params.maxOnSec", "params.maxCycles"};
   for (size_t i = 0; i < sizeof(kRequired) / sizeof(kRequired[0]); ++i) {
     if (!seen[i]) {
       setError(err, FloodConfigErrorCode::MissingField, kRequired[i]);
@@ -389,8 +389,6 @@ size_t floodConfigToJson(const FloodConfigDoc& doc, bool includePassword, char* 
   writer.number(doc.params.minOffMs / 1000UL);
   writer.raw(",\"maxOnSec\":");
   writer.number(doc.params.maxOnMs / 1000UL);
-  writer.raw(",\"settleSec\":");
-  writer.number(doc.params.settleMs / 1000UL);
   writer.raw(",\"maxCycles\":");
   writer.number(doc.params.maxCycles);
   writer.raw(",\"apSsid\":");
@@ -454,10 +452,12 @@ bool floodConfigFromJson(const char* json, size_t length, FloodConfigDoc& doc,
         setError(err, FloodConfigErrorCode::WrongType, "schemaVersion");
         return false;
       }
-      if (version != FLOOD_CONFIG_SCHEMA_VERSION) {
+      if (version != FLOOD_CONFIG_SCHEMA_VERSION &&
+          version != FLOOD_CONFIG_LEGACY_SCHEMA_VERSION) {
         setError(err, FloodConfigErrorCode::UnsupportedSchemaVersion, "schemaVersion");
         return false;
       }
+      candidate.schemaVersion = version;
       haveSchema = true;
     } else if (strcmp(key, "device") == 0) {
       if (!reader.readString(candidate.device, sizeof(candidate.device))) {
@@ -470,7 +470,8 @@ bool floodConfigFromJson(const char* json, size_t length, FloodConfigDoc& doc,
         return false;
       }
     } else if (strcmp(key, "params") == 0) {
-      if (!parseParams(reader, candidate.params, candidate.hasPassword, err)) return false;
+      if (!parseParams(reader, candidate.params, candidate.hasPassword,
+                       candidate.legacySettleIgnored, err)) return false;
       haveParams = true;
     } else if (strcmp(key, "calibration") == 0) {
       uint32_t dryMv = 0;
@@ -597,8 +598,6 @@ const char* floodConfigFieldLabel(FloodConfigField field) {
       return "minimo apagada";
     case FloodConfigField::MaxOnSec:
       return "maximo encendida";
-    case FloodConfigField::SettleSec:
-      return "espera tras parar";
     case FloodConfigField::MaxCycles:
       return "limite de ciclos";
     case FloodConfigField::ApPassword:
@@ -617,7 +616,6 @@ const char* floodConfigFieldUnit(FloodConfigField field) {
     case FloodConfigField::MinOnSec:
     case FloodConfigField::MinOffSec:
     case FloodConfigField::MaxOnSec:
-    case FloodConfigField::SettleSec:
       return "s";
     case FloodConfigField::MaxCycles:
       return "ciclos";
@@ -647,7 +645,6 @@ size_t floodConfigDiff(const FloodConfigDoc& current, const FloodConfigDoc& next
   add(FloodConfigField::MinOnSec, current.params.minOnMs / 1000UL, next.params.minOnMs / 1000UL);
   add(FloodConfigField::MinOffSec, current.params.minOffMs / 1000UL, next.params.minOffMs / 1000UL);
   add(FloodConfigField::MaxOnSec, current.params.maxOnMs / 1000UL, next.params.maxOnMs / 1000UL);
-  add(FloodConfigField::SettleSec, current.params.settleMs / 1000UL, next.params.settleMs / 1000UL);
   add(FloodConfigField::MaxCycles, current.params.maxCycles, next.params.maxCycles);
 
   if (next.hasPassword && strcmp(current.params.apPassword, next.params.apPassword) != 0) {

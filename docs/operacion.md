@@ -88,10 +88,10 @@ fábrica salen de la calibración real de esta sonda (seca 2259 mV, empapada 142
 
 | Parámetro | Por defecto | Qué hace exactamente |
 | --- | --- | --- |
-| **Mínimo encendida** | **8 s** | Si la sonda se seca enseguida, la bomba sigue al menos este tiempo. Evita pulsos cortos que castigan el motor |
-| **Mínimo apagada entre acciones** | **20 s** | Descanso mínimo obligatorio entre una tanda y la siguiente: deja enfriar el motor y que el agua se asiente antes de volver a medir |
-| **Máximo encendida** | **120 s** | Duración de **una tanda** de achique. Al llegar, la bomba para, descansa al menos el mínimo apagado y **vuelve a intentarlo** si la sonda sigue mojada |
-| **Espera tras parar** | **5 s** | Tiempo que no se evalúa la sonda tras parar, para que el agua se asiente y no mida turbulencias |
+| **Mínimo encendida (antirrebote)** | **1 s** | Sólo evita que un parpadeo de la lectura corte la bomba recién arrancada. 0 lo desactiva. No es una protección: nunca puede mantener la bomba más allá del máximo |
+| **Mínimo apagada entre acciones** | **300 s** | Descanso entre una tanda y la siguiente: deja enfriar el motor y que el agua se asiente. Es el «si no le ha dado tiempo a vaciarse» |
+| **Máximo encendida** | **5 s** (rango 1–3600) | Duración de **una tanda** de achique. Al llegar, la bomba para, descansa y **vuelve a intentarlo** si la sonda sigue mojada. De fábrica: tandas cortas y espaciadas (~1,7 % de ciclo de trabajo), sólo válidas si la bomba achica rápido |
+| **Espera tras parar (asentamiento)** | **5 s, fijo** | *No es configurable.* Tras parar, el equipo espera estos 5 s antes de volver a mirar la sonda, y es también el tiempo de «seco sostenido» que exige para rearmar tras un bloqueo |
 | **Límite de ciclos** | **0 (sin límite)** | Número máximo de **tandas seguidas** sin que la sonda se seque. Al alcanzarlo el equipo se detiene y avisa; se rearma solo cuando lee seco sostenido |
 
 ### Tandas de achique: qué hace el "máximo encendida"
@@ -99,7 +99,7 @@ fábrica salen de la calibración real de esta sonda (seca 2259 mV, empapada 142
 Es el parámetro que más se malinterpreta. **No es un bloqueo.** Funciona así:
 
 ```
-agua → arranca → 120 s de achique → descansa (mínimo apagado) → sigue mojado? → vuelve a arrancar
+agua → arranca → 5 s de achique → descansa (mínimo apagado, 300 s) → sigue mojado? → vuelve a arrancar
                                                               → ya está seco? → SECO
 ```
 

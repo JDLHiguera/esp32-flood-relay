@@ -11,7 +11,7 @@
 //     "firmware": "1.1.0",
 //     "params": {
 //       "wetOnMv": 777, "dryOffMv": 1623,
-//       "minOnSec": 8, "minOffSec": 20, "maxOnSec": 120, "settleSec": 5,
+//       "minOnSec": 1, "minOffSec": 300, "maxOnSec": 5,
 //       "maxCycles": 0,
 //       "apSsid": "FloodRelay-E874",
 //       "apPassword": "AguaFuera2026"
@@ -26,18 +26,23 @@
 
 #include "flood_params.h"
 
-constexpr uint32_t FLOOD_CONFIG_SCHEMA_VERSION = 1;
+constexpr uint32_t FLOOD_CONFIG_SCHEMA_VERSION = 2;
+// v1 tenia "settleSec" configurable. Se sigue aceptando (se ignora) para que
+// una copia de seguridad de la version anterior no rompa.
+constexpr uint32_t FLOOD_CONFIG_LEGACY_SCHEMA_VERSION = 1;
 constexpr size_t FLOOD_CONFIG_FIELD_NAME = 24;
 constexpr size_t FLOOD_CONFIG_ERROR_TEXT = 160;
 
 // Documento completo: lo que se exporta, lo que se importa y lo que se aplica.
 struct FloodConfigDoc {
+  uint32_t schemaVersion = FLOOD_CONFIG_SCHEMA_VERSION;
   FloodParams params;
   uint32_t dryCaptureMv = 0;
   uint32_t wetCaptureMv = 0;
   bool calibrated = false;
   bool hasPassword = true;     // si el documento incluye apPassword
   bool hasCalibration = true;  // si el documento incluye capturas
+  bool legacySettleIgnored = false;  // el archivo era v1 y traia settleSec
   char device[33] = {0};       // SSID del equipo (informativo)
   char firmware[16] = {0};
 };
@@ -85,7 +90,6 @@ enum class FloodConfigField : uint8_t {
   MinOnSec,
   MinOffSec,
   MaxOnSec,
-  SettleSec,
   MaxCycles,
   ApPassword,
   Calibration

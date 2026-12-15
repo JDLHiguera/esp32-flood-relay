@@ -18,8 +18,9 @@ struct FloodParams {
   uint32_t minOnMs;   // tiempo minimo de bomba encendida
   uint32_t minOffMs;  // tiempo minimo entre parada y siguiente arranque
   uint32_t maxOnMs;   // corte de seguridad por marcha en seco
-  uint32_t settleMs;  // espera tras parar antes de volver a evaluar
   uint16_t maxCycles; // 0 = sin limite de ciclos
+  // El asentamiento (kSettleMs) ya NO es un parametro de usuario: es una
+  // constante interna de flood_config.h.
   char apPassword[33]; // WPA2 del punto de acceso, 8..63 caracteres
 };
 
@@ -30,10 +31,8 @@ constexpr uint32_t FLOOD_P_MIN_ON_MS_MIN = 0;         // 0 s = antirrebote desac
 constexpr uint32_t FLOOD_P_MIN_ON_MS_MAX = 300000;    // 300 s
 constexpr uint32_t FLOOD_P_MIN_OFF_MS_MIN = 0;        // 0 s
 constexpr uint32_t FLOOD_P_MIN_OFF_MS_MAX = 3600000;  // 3600 s
-constexpr uint32_t FLOOD_P_MAX_ON_MS_MIN = 10000;     // 10 s
+constexpr uint32_t FLOOD_P_MAX_ON_MS_MIN = 1000;      // 1 s
 constexpr uint32_t FLOOD_P_MAX_ON_MS_MAX = 3600000;   // 3600 s
-constexpr uint32_t FLOOD_P_SETTLE_MS_MIN = 0;         // 0 s
-constexpr uint32_t FLOOD_P_SETTLE_MS_MAX = 60000;     // 60 s
 constexpr uint16_t FLOOD_P_MAX_CYCLES_MAX = 10000;
 // La banda entre los dos umbrales debe ser de al menos 100 mV: es lo que evita
 // que la bomba tartamudee (arranque y parada pegados).
@@ -47,7 +46,6 @@ enum class FloodParamField : uint8_t {
   MinOn,
   MinOff,
   MaxOn,
-  Settle,
   MaxCycles,
   MaxOnVsMinOn,
   ApPassword

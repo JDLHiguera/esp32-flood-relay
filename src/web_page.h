@@ -151,24 +151,26 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
     </div>
     <div class="row">
       <label id="lblMaxOnSec"><span>Máximo encendida (s)<b class="tag">modificado</b></span>
-        <input type="number" id="maxOnSec" min="10" max="3600" step="1" inputmode="numeric">
+        <input type="number" id="maxOnSec" min="1" max="3600" step="1" inputmode="numeric">
         <em class="def" id="defMaxOnSec"></em></label>
-      <label id="lblSettleSec"><span>Espera tras parar (s)<b class="tag">modificado</b></span>
-        <input type="number" id="settleSec" min="0" max="60" step="1" inputmode="numeric">
-        <em class="def" id="defSettleSec"></em></label>
     </div>
     <label id="lblMaxCycles"><span>Límite de ciclos (0 = sin límite)<b class="tag">modificado</b></span>
       <input type="number" id="maxCycles" min="0" max="10000" step="1" inputmode="numeric">
       <em class="def" id="defMaxCycles"></em></label>
-    <p class="hint">El <b>máximo encendida</b> cierra una <b>tanda</b>: al llegar, la bomba descansa
-    al menos el mínimo apagado y <b>vuelve a intentarlo</b> si sigue habiendo agua. El <b>mínimo
-    apagada</b> es el "si no le ha dado tiempo a vaciarse": impide re-arrancar antes de tiempo. El
-    <b>límite de ciclos</b> es el único tope duro: apaga y avisa si tras N tandas el agua no baja;
-    0 lo desactiva.</p>
+    <p class="hint">El <b>máximo encendida</b> es la duración de una <b>tanda</b>: al llegar, la bomba
+    descansa y <b>vuelve a intentarlo</b> si sigue habiendo agua. De fábrica son <b>tandas cortas y
+    espaciadas</b> (5 s de bomba cada 5 min, un ciclo de trabajo del ~1,7 %): eso <b>sólo sirve si la
+    bomba achica rápido</b>, porque con una bomba lenta el agua puede subir más rápido de lo que baja.</p>
+    <p class="hint">El <b>mínimo apagada</b> es el descanso entre tandas (el "si no le ha dado tiempo
+    a vaciarse"). El <b>límite de ciclos</b> es el único tope duro: apaga y avisa si tras N tandas el
+    agua no baja; 0 lo desactiva.</p>
     <p class="hint">El <b>mínimo encendida</b> es sólo un antirrebote: evita que un parpadeo de la
     lectura corte la bomba recién arrancada. No es una protección y nunca puede mantener la bomba
     encendida más allá del máximo (ese corte se evalúa siempre antes). Si la bomba se queda girando
     en seco, ponlo a <b>0</b> (desactivado).</p>
+    <p class="hint">El <b>asentamiento</b> (la espera tras parar antes de volver a mirar la sonda) no
+    se configura: son <b>5 s fijos</b>. Con un descanso tan largo no cambia nada visible, pero es lo
+    que exige que la sonda lea <b>seco sostenido</b> antes de rearmar tras un bloqueo.</p>
     <button class="ghost" id="resetTimes">Restaurar tiempos de fábrica</button>
   </section>
 
@@ -225,7 +227,7 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
 <script>
 (function(){
   var $ = function(id){ return document.getElementById(id); };
-  var NUM_FIELDS = ['wetOnMv','dryOffMv','minOnSec','minOffSec','maxOnSec','settleSec','maxCycles'];
+  var NUM_FIELDS = ['wetOnMv','dryOffMv','minOnSec','minOffSec','maxOnSec','maxCycles'];
   var REQUIRED_IDS = NUM_FIELDS.concat(['apPassword','detection','detectionMv','pumpState','pumpReason',
     'internalState','internalReason','metricSonda','metricBomba','pump','run','maxon','retry','cycles',
     'total','uptime','reason','clients','calMv','calDryValue','calWetValue','calState','warn',
@@ -414,6 +416,7 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
       if (!check.ok) { toast(check.error || 'La configuración no es válida', true); return; }
       if (!check.changes.length) { toast('No hay nada que cambiar'); return; }
       var text = intro + '\n\n' + summary(check.changes);
+      if (check.legacySettle) text += '\n\nNota: el archivo es de la versión anterior; el asentamiento ya no es configurable (se aplica 5 s fijo). Se ignora ese campo.';
       if (check.passwordChanged) text += '\n\nOjo: cambia la contraseña del WiFi, tendrás que reconectar el móvil.';
       if (!window.confirm(text)) return;
       return putDoc(doc, false).then(function(res){
@@ -444,7 +447,7 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
     if (!status) return;
     var d = status.defaults;
     applyDoc(currentDoc({minOnSec: d.minOnSec, minOffSec: d.minOffSec, maxOnSec: d.maxOnSec,
-                         settleSec: d.settleSec, maxCycles: d.maxCycles}),
+                         maxCycles: d.maxCycles}),
              '¿Restaurar los tiempos y límites de fábrica?');
   };
 

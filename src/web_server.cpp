@@ -47,8 +47,6 @@ void appendParamsJson(String& body, const FloodParams& params, bool includePassw
   body += static_cast<unsigned long>(params.minOffMs / 1000UL);
   body += F(",\"maxOnSec\":");
   body += static_cast<unsigned long>(params.maxOnMs / 1000UL);
-  body += F(",\"settleSec\":");
-  body += static_cast<unsigned long>(params.settleMs / 1000UL);
   body += F(",\"maxCycles\":");
   body += static_cast<unsigned>(params.maxCycles);
   if (includePassword) {
@@ -250,9 +248,13 @@ void handleConfigPut() {
   FloodConfigChange changes[9];
   const size_t changeCount = floodConfigDiff(current, incoming, changes, 9);
 
+  const bool legacySettle = incoming.legacySettleIgnored;
+
   if (server.hasArg("dryRun")) {
     String json = F("{\"ok\":true,\"dryRun\":true,\"passwordChanged\":");
     json += passwordChanged ? F("true") : F("false");
+    json += F(",\"legacySettle\":");
+    json += legacySettle ? F("true") : F("false");
     json += F(",\"changes\":[");
     for (size_t i = 0; i < changeCount && i < 9; ++i) {
       if (i > 0) json += ',';
@@ -292,6 +294,8 @@ void handleConfigPut() {
   json += static_cast<unsigned>(changeCount);
   json += F(",\"passwordChanged\":");
   json += passwordChanged ? F("true") : F("false");
+  json += F(",\"legacySettle\":");
+  json += legacySettle ? F("true") : F("false");
   json += '}';
   sendJson(200, json);
 }

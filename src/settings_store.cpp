@@ -15,12 +15,11 @@ constexpr const char* kKeyDryOff = "dryOffMv";
 constexpr const char* kKeyMinOn = "minOnMs";
 constexpr const char* kKeyMinOff = "minOffMs";
 constexpr const char* kKeyMaxOn = "maxOnMs";
-constexpr const char* kKeySettle = "settleMs";
 constexpr const char* kKeyMaxCycles = "maxCycles";
 constexpr const char* kKeyPassword = "apPass";
 constexpr const char* kKeyDryMv = "dryMv";
 constexpr const char* kKeyWetMv = "wetMv";
-constexpr uint32_t kConfigVersion = 2;
+constexpr uint32_t kConfigVersion = 3;
 
 }  // namespace
 
@@ -43,7 +42,6 @@ StoredConfig storeLoad() {
   p.minOnMs = prefs.getUInt(kKeyMinOn, p.minOnMs);
   p.minOffMs = prefs.getUInt(kKeyMinOff, p.minOffMs);
   p.maxOnMs = prefs.getUInt(kKeyMaxOn, p.maxOnMs);
-  p.settleMs = prefs.getUInt(kKeySettle, p.settleMs);
   p.maxCycles = static_cast<uint16_t>(prefs.getUShort(kKeyMaxCycles, p.maxCycles));
   // isKey() antes de getString(): NVS registra un [E] si la clave no existe.
   if (prefs.isKey(kKeyPassword)) {
@@ -83,7 +81,6 @@ bool storeSaveParams(const FloodParams& params) {
   ok = ok && prefs.putUInt(kKeyMinOn, params.minOnMs) == sizeof(uint32_t);
   ok = ok && prefs.putUInt(kKeyMinOff, params.minOffMs) == sizeof(uint32_t);
   ok = ok && prefs.putUInt(kKeyMaxOn, params.maxOnMs) == sizeof(uint32_t);
-  ok = ok && prefs.putUInt(kKeySettle, params.settleMs) == sizeof(uint32_t);
   ok = ok && prefs.putUShort(kKeyMaxCycles, params.maxCycles) == sizeof(uint16_t);
   ok = ok && prefs.putString(kKeyPassword, params.apPassword) > 0;
   ok = ok && prefs.putUInt(kVer, kConfigVersion) == sizeof(uint32_t);

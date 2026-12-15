@@ -125,11 +125,11 @@ void printConfig() {
                 static_cast<unsigned long>(params.wetOnMv),
                 static_cast<unsigned long>(params.dryOffMv),
                 static_cast<long>(params.dryOffMv) - static_cast<long>(params.wetOnMv));
-  Serial.printf("tiempos: min encendida=%lu s, min apagada=%lu s, max encendida=%lu s, espera=%lu s\n",
+  Serial.printf("tiempos: min encendida=%lu s, min apagada=%lu s, max encendida=%lu s (asentamiento fijo %lu s)\n",
                 static_cast<unsigned long>(params.minOnMs / 1000),
                 static_cast<unsigned long>(params.minOffMs / 1000),
                 static_cast<unsigned long>(params.maxOnMs / 1000),
-                static_cast<unsigned long>(params.settleMs / 1000));
+                static_cast<unsigned long>(kSettleMs / 1000));
   Serial.printf("limite de ciclos: %u (0 = sin limite) | forzado caduca a los %lu s\n",
                 static_cast<unsigned>(params.maxCycles),
                 static_cast<unsigned long>(FLOOD_FORCE_TIMEOUT_MS / 1000));

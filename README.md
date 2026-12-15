@@ -151,7 +151,7 @@ para poder recuperarlos si un día no encuentras la red.
 | **Estado en vivo** | Lectura en mV, estado (SECO / BOMBA ON / ASENTANDO / BLOQUEO / LECTURA INVÁLIDA), bomba, marcha actual, tiempo hasta el corte de seguridad, ciclos desde el arranque, tiempo total de bomba, último evento y móviles conectados. Se refresca cada segundo. |
 | **Modo** | Automático, forzar encendido o forzar apagado. |
 | **Umbrales** | Arranque de bomba (mojado, mV) y parada (seco, mV). |
-| **Tiempos y límites** | Mínimo encendida, mínimo apagada, máximo encendida, espera de asentamiento y límite de ciclos. |
+| **Tiempos y límites** | Mínimo encendida, mínimo apagada, máximo encendida y límite de ciclos (el asentamiento es fijo, 5 s). |
 | **Red WiFi** | Nombre (fijo) y contraseña del AP. |
 | **Calibración en sitio** | Lectura actual + botones "capturar seco" y "capturar mojado". |
 | **Copias de seguridad** | Exportar/importar la configuración completa en JSON. |
@@ -170,10 +170,9 @@ fábrica: no tocan la calibración ni la contraseña del WiFi.
 | --- | --- | --- | --- |
 | Arranque de bomba (mojado) | 0 – 3300 mV | **777 mV** | Sonda **≤** este valor ⇒ arranca la bomba |
 | Parada de bomba (seco) | 0 – 3300 mV | **1623 mV** | Sonda **≥** este valor ⇒ para la bomba. Debe superar al de arranque en **más de 100 mV** |
-| Mínimo encendida (antirrebote) | 0 – 300 s | **3 s** | Solo evita que un parpadeo de la lectura corte la bomba recién arrancada. **0 = desactivado** |
-| Mínimo apagada | 0 – 3600 s | **20 s** | Tiempo mínimo entre parada y siguiente arranque ("si no le ha dado tiempo a vaciarse") |
-| Máximo encendida | 10 – 3600 s | **120 s** | Duración de una **tanda** de achique: al llegar, la bomba descansa al menos el mínimo apagado y reintenta si sigue habiendo agua. Debe ser mayor que el mínimo encendida |
-| Espera tras parar | 0 – 60 s | **5 s** | Deja que el agua se asiente antes de volver a mirar la sonda |
+| Mínimo encendida (antirrebote) | 0 – 300 s | **1 s** | Solo evita que un parpadeo de la lectura corte la bomba recién arrancada. **0 = desactivado** |
+| Mínimo apagada | 0 – 3600 s | **300 s** | Descanso entre tandas («si no le ha dado tiempo a vaciarse») |
+| Máximo encendida | 1 – 3600 s | **5 s** | Duración de una **tanda** de achique: al llegar, la bomba descansa y reintenta si sigue habiendo agua. Debe ser mayor que el mínimo encendida |
 | Límite de ciclos | 0 – 10000 | **0 (sin límite)** | Si tras N arranques el agua no baja, apaga y avisa en la página |
 
 Los valores por defecto de los umbrales salen de la calibración real de esta
@@ -218,6 +217,9 @@ con una calibración que haría oscilar el relé.
 - Antes de aplicar verás un **resumen de los cambios** con los valores actuales y los nuevos,
   y hay que confirmar. Si cambia la contraseña del WiFi, el aviso incluye que hay que
   reconectar el móvil.
+- **Compatibilidad**: el documento es la versión **2**. Un archivo exportado con la versión 1
+  (que llevaba `settleSec`) se importa sin fallar: ese campo se ignora y el resumen avisa de
+  que el asentamiento ya no es configurable (se aplica 5 s fijo).
 
 ### Formato del documento y API
 
@@ -226,12 +228,12 @@ El archivo, la API y la interfaz usan **el mismo documento JSON** (una sola seri
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "device": "FloodRelay-E874",
   "firmware": "1.1.0",
   "params": {
     "wetOnMv": 777, "dryOffMv": 1623,
-    "minOnSec": 8, "minOffSec": 20, "maxOnSec": 120, "settleSec": 5,
+    "minOnSec": 1, "minOffSec": 300, "maxOnSec": 5,
     "maxCycles": 0,
     "apSsid": "FloodRelay-E874",
     "apPassword": "AguaFuera2026"
@@ -291,7 +293,7 @@ rele: GPIO26 (activo a LOW) | sonda: GPIO34 (ADC1)
 --- configuracion ---
 calibracion: capturas SECO=2259 mV, MOJADO=142 mV (calibrada en sitio)
 umbrales: mojado <= 777 mV | seco >= 1623 mV (banda 846 mV)
-tiempos: min encendida=8 s, min apagada=20 s, max encendida=120 s, espera=5 s
+tiempos: min encendida=1 s, min apagada=300 s, max encendida=5 s, espera=5 s
 [wifi] punto de acceso ACTIVO: SSID "FloodRelay-E874" contrasena "AguaFuera2026" -> http://192.168.4.1/
 [web] servidor HTTP arrancado en el core 0
 [arranque] rele en reposo, bomba apagada
@@ -339,7 +341,7 @@ solo rearma si lee **seco de forma sostenida** (la ventana de asentamiento).
 
 ### Tandas de achique: qué hace exactamente el "máximo encendida"
 
-Cuando la bomba lleva encendida el **máximo encendida** (120 s de fábrica), el
+Cuando la bomba lleva encendida el **máximo encendida** (5 s de fábrica), el
 equipo cierra la tanda: para la bomba, descansa **como mínimo el mínimo apagado**
 y, si la sonda sigue mojada, **vuelve a arrancar** y suma un ciclo. Así una
 inundación grande se achica en tandas sin tener el motor girando sin parar, y no
@@ -362,7 +364,7 @@ se rinde tras un solo intento.
 
 ### Mínimo encendida: antirrebote, no protección
 
-`MIN_ON` (3 s de fábrica) es un **antirrebote**: si la sonda se seca justo
+`MIN_ON` (1 s de fábrica) es un **antirrebote**: si la sonda se seca justo
 después de arrancar, la bomba sigue unos segundos para que un parpadeo de la
 lectura no la corte. No protege de nada más y **nunca gana al máximo encendido**,
 que se evalúa antes.
@@ -377,6 +379,22 @@ El compromiso, explícito:
 Con la banda de histéresis de esta unidad (846 mV) y la espera de asentamiento,
 el riesgo de tartamudeo ya es bajo, así que el valor de fábrica es corto y
 desactivable.
+
+### Perfil de fábrica: tandas cortas y espaciadas
+
+Los valores de fábrica son **5 s de bomba cada 5 minutos** (máximo encendida
+5 s, mínimo apagada 300 s), un ciclo de trabajo del **~1,7 %**. Está pensado para
+una bomba que **achica rápido**: con una bomba lenta el agua puede subir más
+rápido de lo que baja y el nivel no bajaría. Si es tu caso, sube el máximo
+encendida o baja el descanso.
+
+### El asentamiento existe, pero es fijo
+
+Tras parar la bomba el equipo espera **5 s fijos** antes de volver a mirar la
+sonda (y ese mismo tiempo es el que exige que la sonda lea **seco sostenido**
+para rearmar un bloqueo). No está en el formulario a propósito: con un descanso
+de minutos no cambia nada visible y sólo añadía ruido. Es la constante
+`kSettleMs` en `lib/flood_core/include/flood_config.h`.
 
 ### Protección de la carga inductiva
 

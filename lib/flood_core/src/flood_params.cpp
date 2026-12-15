@@ -51,9 +51,6 @@ bool floodValidateParams(const FloodParams& params, FloodParamError& err) {
   if (!inRange(params.maxOnMs, FLOOD_P_MAX_ON_MS_MIN, FLOOD_P_MAX_ON_MS_MAX)) {
     return fail(err, FloodParamField::MaxOn);
   }
-  if (!inRange(params.settleMs, FLOOD_P_SETTLE_MS_MIN, FLOOD_P_SETTLE_MS_MAX)) {
-    return fail(err, FloodParamField::Settle);
-  }
   // MAX_ON por debajo de MIN_ON seria contradictorio: el corte de seguridad
   // llegaria antes de que la bomba hubiera cumplido su minimo.
   if (params.maxOnMs <= params.minOnMs) {
@@ -83,9 +80,7 @@ const char* floodParamErrorMessage(const FloodParamError& err) {
     case FloodParamField::MinOff:
       return "El tiempo minimo apagado debe estar entre 0 y 3600 segundos.";
     case FloodParamField::MaxOn:
-      return "El tiempo maximo encendido debe estar entre 10 y 3600 segundos.";
-    case FloodParamField::Settle:
-      return "La espera de asentamiento debe estar entre 0 y 60 segundos.";
+      return "El tiempo maximo encendido (duracion de una tanda) debe estar entre 1 y 3600 segundos.";
     case FloodParamField::MaxOnVsMinOn:
       return "El tiempo maximo encendido debe ser mayor que el minimo encendido.";
     case FloodParamField::MaxCycles:
@@ -109,7 +104,6 @@ FloodParams floodFactoryParams() {
   params.minOnMs = FLOOD_MIN_ON_MS;
   params.minOffMs = FLOOD_MIN_OFF_MS;
   params.maxOnMs = FLOOD_MAX_ON_MS;
-  params.settleMs = FLOOD_SETTLE_MS;
   params.maxCycles = FLOOD_MAX_CYCLES;
   strncpy(params.apPassword, FLOOD_AP_DEFAULT_PASSWORD, sizeof(params.apPassword) - 1);
   params.apPassword[sizeof(params.apPassword) - 1] = '\0';
@@ -123,7 +117,7 @@ FloodSettings floodSettingsFromParams(const FloodParams& params) {
   settings.minOnMs = params.minOnMs;
   settings.minOffMs = params.minOffMs;
   settings.maxOnMs = params.maxOnMs;
-  settings.settleMs = params.settleMs;
+  settings.settleMs = kSettleMs;  // fijo, no configurable
   settings.maxCycles = params.maxCycles;
   settings.invalidReadings = FLOOD_INVALID_READINGS;
   settings.forceTimeoutMs = FLOOD_FORCE_TIMEOUT_MS;
@@ -144,7 +138,6 @@ FloodParams floodApplyFactoryTimes(const FloodParams& current) {
   params.minOnMs = factory.minOnMs;
   params.minOffMs = factory.minOffMs;
   params.maxOnMs = factory.maxOnMs;
-  params.settleMs = factory.settleMs;
   params.maxCycles = factory.maxCycles;
   return params;
 }

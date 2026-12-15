@@ -524,14 +524,9 @@ void test_parameter_validation_ranges() {
   TEST_ASSERT_EQUAL(asInt(FloodParamField::MinOff), asInt(err.field));
 
   p = floodFactoryParams();
-  p.maxOnMs = 5000;
+  p.maxOnMs = 500;  // por debajo de 1 s
   TEST_ASSERT_FALSE(floodValidateParams(p, err));
   TEST_ASSERT_EQUAL(asInt(FloodParamField::MaxOn), asInt(err.field));
-
-  p = floodFactoryParams();
-  p.settleMs = 61000;
-  TEST_ASSERT_FALSE(floodValidateParams(p, err));
-  TEST_ASSERT_EQUAL(asInt(FloodParamField::Settle), asInt(err.field));
 
   p = floodFactoryParams();
   p.minOnMs = 20000;
@@ -558,7 +553,6 @@ void test_parameter_validation_ranges() {
   p.minOnMs = FLOOD_P_MIN_ON_MS_MIN;
   p.minOffMs = FLOOD_P_MIN_OFF_MS_MIN;
   p.maxOnMs = FLOOD_P_MAX_ON_MS_MAX;
-  p.settleMs = FLOOD_P_SETTLE_MS_MIN;
   p.maxCycles = FLOOD_P_MAX_CYCLES_MAX;
   TEST_ASSERT_TRUE(floodValidateParams(p, err));
 }
@@ -581,7 +575,6 @@ void test_factory_defaults_come_from_measured_captures() {
   TEST_ASSERT_EQUAL_UINT32(FLOOD_MIN_ON_MS, p.minOnMs);
   TEST_ASSERT_EQUAL_UINT32(FLOOD_MIN_OFF_MS, p.minOffMs);
   TEST_ASSERT_EQUAL_UINT32(FLOOD_MAX_ON_MS, p.maxOnMs);
-  TEST_ASSERT_EQUAL_UINT32(FLOOD_SETTLE_MS, p.settleMs);
   TEST_ASSERT_EQUAL_UINT16(FLOOD_MAX_CYCLES, p.maxCycles);
   TEST_ASSERT_TRUE(std::strcmp(p.apPassword, FLOOD_AP_DEFAULT_PASSWORD) == 0);
   TEST_ASSERT_TRUE(floodValidateParams(p, err));
@@ -594,12 +587,11 @@ void test_factory_defaults_come_from_measured_captures() {
 
 void test_defaults_are_coherent() {
   // El minimo encendido es antirrebote: corto por defecto y desactivable.
-  TEST_ASSERT_LESS_OR_EQUAL_UINT32(5000, FLOOD_MIN_ON_MS);
-  TEST_ASSERT_GREATER_OR_EQUAL_UINT32(2000, FLOOD_MIN_ON_MS);
+  TEST_ASSERT_LESS_OR_EQUAL_UINT32(3000, FLOOD_MIN_ON_MS);
+  TEST_ASSERT_GREATER_OR_EQUAL_UINT32(500, FLOOD_MIN_ON_MS);
   TEST_ASSERT_EQUAL_UINT32(0, FLOOD_P_MIN_ON_MS_MIN);  // 0 = desactivado
-  // Carga inductiva (taladro): nada de ciclos cortos entre arranques.
   TEST_ASSERT_GREATER_OR_EQUAL_UINT32(10000, FLOOD_MIN_OFF_MS);
-  TEST_ASSERT_GREATER_OR_EQUAL_UINT32(FLOOD_SETTLE_MS, FLOOD_MIN_OFF_MS);
+  TEST_ASSERT_GREATER_OR_EQUAL_UINT32(kSettleMs, FLOOD_MIN_OFF_MS);
   TEST_ASSERT_GREATER_THAN_UINT32(FLOOD_MIN_ON_MS, FLOOD_MAX_ON_MS);
   // El forzado no puede durar para siempre.
   TEST_ASSERT_LESS_OR_EQUAL_UINT32(15u * 60u * 1000u, FLOOD_FORCE_TIMEOUT_MS);
@@ -713,7 +705,6 @@ void test_concurrent_config_updates_do_not_break_control() {
       p.minOnMs = 2000 + (i % 100) * 1000;
       p.minOffMs = (i % 50) * 1000;
       p.maxOnMs = p.minOnMs + 10000 + (i % 10) * 1000;
-      p.settleMs = (i % 60) * 1000;
       p.maxCycles = (i % 3 == 0) ? 0 : static_cast<uint16_t>(1 + (i % 5));
 
       FloodParamError err;
@@ -808,23 +799,80 @@ void test_thresholds_from_site_calibration() {
 }
 
 
+
+// ---------------------------------------------------------------------------
+// Perfil de fabrica: tandas cortas y espaciadas
+// ---------------------------------------------------------------------------
+
+void test_factory_profile_is_short_spaced_bursts() {
+  const FloodParams p = floodFactoryParams();
+  TEST_ASSERT_EQUAL_UINT32(5000, FLOOD_MAX_ON_MS);    // 5 s de tanda
+  TEST_ASSERT_EQUAL_UINT32(1000, FLOOD_MIN_ON_MS);    // antirrebote de 1 s
+  TEST_ASSERT_EQUAL_UINT32(300000, FLOOD_MIN_OFF_MS); // 300 s de descanso
+  TEST_ASSERT_EQUAL_UINT32(5000, kSettleMs);  // fijo, no configurable
+  TEST_ASSERT_EQUAL_UINT32(5000, p.maxOnMs);
+  TEST_ASSERT_EQUAL_UINT32(1000, p.minOnMs);
+  TEST_ASSERT_EQUAL_UINT32(300000, p.minOffMs);
+
+  // Ciclo de trabajo ~1.7 %: la documentacion lo advierte, el firmware no lo
+  // impide (es una decision de instalacion, no un error de validacion).
+  const uint32_t dutyPermille =
+      (p.maxOnMs * 1000UL) / (p.maxOnMs + p.minOffMs);
+  TEST_ASSERT_LESS_OR_EQUAL_UINT32(20, dutyPermille);
+
+  // El perfil de fabrica es valido tal cual.
+  FloodParamError err;
+  TEST_ASSERT_TRUE(floodValidateParams(p, err));
+
+  // El rango de MAX_ON admite 1 s y MIN_ON <= MAX_ON se valida.
+  FloodParams one = floodFactoryParams();
+  one.minOnMs = 0;
+  one.maxOnMs = FLOOD_P_MAX_ON_MS_MIN;  // 1 s
+  TEST_ASSERT_TRUE(floodValidateParams(one, err));
+  one.minOnMs = 500;   // por debajo del maximo: valido
+  TEST_ASSERT_TRUE(floodValidateParams(one, err));
+  one.minOnMs = 1000;  // igual al maximo: invalido (el tope tiene que ser mayor)
+  TEST_ASSERT_FALSE(floodValidateParams(one, err));
+  TEST_ASSERT_EQUAL(asInt(FloodParamField::MaxOnVsMinOn), asInt(err.field));
+}
+
+void test_settle_is_fixed_and_locks_need_sustained_dry() {
+  // El asentamiento no es configurable: sale de kSettleMs.
+  const FloodSettings s = floodSettingsFromParams(floodFactoryParams());
+  TEST_ASSERT_EQUAL_UINT32(kSettleMs, s.settleMs);
+
+  // Y sigue siendo lo que exige secO sostenido para rearmar un bloqueo.
+  FloodSettings custom = testSettings();
+  custom.maxCycles = 1;
+  Sim sim(custom);
+  sim.run(WET_MV, 60000);  // agota el ciclo -> CycleLock
+  TEST_ASSERT_EQUAL(asInt(FloodState::CycleLock), asInt(sim.status().state));
+
+  sim.run(DRY_MV, 200);  // un pico de seco no rearma
+  TEST_ASSERT_EQUAL(asInt(FloodState::CycleLock), asInt(sim.status().state));
+
+  sim.run(DRY_MV, custom.settleMs + 200);  // seco sostenido: rearma
+  TEST_ASSERT_EQUAL(asInt(FloodState::Idle), asInt(sim.status().state));
+}
+
 // ---------------------------------------------------------------------------
 // Documento de configuracion JSON (exportar / importar)
 // ---------------------------------------------------------------------------
 
 std::string docJson(const std::string& paramsBody, const std::string& extra = std::string()) {
-  std::string json = "{\"schemaVersion\":1,\"device\":\"FloodRelay-E874\",\"firmware\":\"1.1.0\",";
+  std::string json = "{\"schemaVersion\":2,\"device\":\"FloodRelay-E874\",\"firmware\":\"1.1.0\",";
   json += "\"params\":{" + paramsBody + "}" + extra + "}";
   return json;
 }
 
 const char* kValidBody =
-    "\"wetOnMv\":777,\"dryOffMv\":1623,\"minOnSec\":8,\"minOffSec\":20,\"maxOnSec\":120,"
-    "\"settleSec\":5,\"maxCycles\":0";
+    "\"wetOnMv\":777,\"dryOffMv\":1623,\"minOnSec\":1,\"minOffSec\":300,\"maxOnSec\":5,"
+    "\"maxCycles\":0";
 
 void test_config_json_roundtrip() {
   FloodParams params = floodFactoryParams();
-  params.minOnMs = 12000;
+  params.minOnMs = 2000;
+  params.maxOnMs = 30000;
   params.maxCycles = 5;
   std::strcpy(params.apPassword, "Clave \"rara\" 2026");
 
@@ -836,7 +884,7 @@ void test_config_json_roundtrip() {
   char json[1024];
   const size_t needed = floodConfigToJson(doc, true, json, sizeof(json));
   TEST_ASSERT_LESS_THAN_UINT32(sizeof(json), static_cast<uint32_t>(needed));
-  TEST_ASSERT_NOT_NULL(std::strstr(json, "\"schemaVersion\":1"));
+  TEST_ASSERT_NOT_NULL(std::strstr(json, "\"schemaVersion\":2"));
   TEST_ASSERT_NOT_NULL(std::strstr(json, "Clave \\\"rara\\\" 2026"));
   TEST_ASSERT_NOT_NULL(std::strstr(json, "\"dryMv\":2259"));
 
@@ -850,12 +898,12 @@ void test_config_json_roundtrip() {
   TEST_ASSERT_EQUAL_UINT32(params.minOnMs, parsed.params.minOnMs);
   TEST_ASSERT_EQUAL_UINT32(params.minOffMs, parsed.params.minOffMs);
   TEST_ASSERT_EQUAL_UINT32(params.maxOnMs, parsed.params.maxOnMs);
-  TEST_ASSERT_EQUAL_UINT32(params.settleMs, parsed.params.settleMs);
   TEST_ASSERT_EQUAL_UINT16(params.maxCycles, parsed.params.maxCycles);
   TEST_ASSERT_EQUAL_STRING(params.apPassword, parsed.params.apPassword);
   TEST_ASSERT_EQUAL_UINT32(2259, parsed.dryCaptureMv);
   TEST_ASSERT_EQUAL_UINT32(142, parsed.wetCaptureMv);
   TEST_ASSERT_TRUE(parsed.calibrated);
+  TEST_ASSERT_FALSE(parsed.legacySettleIgnored);
 
   // Sin contrasena en el archivo: el documento exportado no la lleva.
   const size_t withoutPassword = floodConfigToJson(doc, false, json, sizeof(json));
@@ -878,35 +926,35 @@ void test_import_rejects_invalid_documents() {
                    FloodConfigErrorCode::UnknownField});
   cases.push_back({docJson(std::string(kValidBody) + ",\"apSsid\":\"X\",\"nuevo\":true"),
                    FloodConfigErrorCode::UnknownField});
-  cases.push_back({"{\"schemaVersion\":2,\"params\":{" + std::string(kValidBody) + "}}",
+  cases.push_back({"{\"schemaVersion\":3,\"params\":{" + std::string(kValidBody) + "}}",
                    FloodConfigErrorCode::UnsupportedSchemaVersion});
   cases.push_back({docJson("\"wetOnMv\":\"777\",\"dryOffMv\":1623,\"minOnSec\":8,"
-                           "\"minOffSec\":20,\"maxOnSec\":120,\"settleSec\":5,\"maxCycles\":0"),
+                           "\"minOffSec\":20,\"maxOnSec\":120,\"maxCycles\":0"),
                    FloodConfigErrorCode::WrongType});
   cases.push_back({docJson("\"wetOnMv\":-5,\"dryOffMv\":1623,\"minOnSec\":8,\"minOffSec\":20,"
-                           "\"maxOnSec\":120,\"settleSec\":5,\"maxCycles\":0"),
+                           "\"maxOnSec\":120,\"maxCycles\":0"),
                    FloodConfigErrorCode::WrongType});
   cases.push_back({docJson("\"wetOnMv\":4000,\"dryOffMv\":4500,\"minOnSec\":8,\"minOffSec\":20,"
-                           "\"maxOnSec\":120,\"settleSec\":5,\"maxCycles\":0"),
+                           "\"maxOnSec\":120,\"maxCycles\":0"),
                    FloodConfigErrorCode::OutOfRange});
   cases.push_back({docJson("\"wetOnMv\":1600,\"dryOffMv\":1650,\"minOnSec\":8,\"minOffSec\":20,"
-                           "\"maxOnSec\":120,\"settleSec\":5,\"maxCycles\":0"),
+                           "\"maxOnSec\":120,\"maxCycles\":0"),
                    FloodConfigErrorCode::BadRelation});
   cases.push_back({docJson("\"wetOnMv\":777,\"dryOffMv\":1623,\"minOnSec\":400,\"minOffSec\":20,"
-                           "\"maxOnSec\":600,\"settleSec\":5,\"maxCycles\":0"),
+                           "\"maxOnSec\":600,\"maxCycles\":0"),
                    FloodConfigErrorCode::OutOfRange});
   cases.push_back({docJson("\"wetOnMv\":777,\"dryOffMv\":1623,\"minOnSec\":8,\"minOffSec\":20,"
-                           "\"maxOnSec\":5,\"settleSec\":5,\"maxCycles\":0"),
+                           "\"maxOnSec\":0,\"maxCycles\":0"),
                    FloodConfigErrorCode::OutOfRange});
   cases.push_back({docJson("\"wetOnMv\":777,\"dryOffMv\":1623,\"minOnSec\":30,\"minOffSec\":20,"
-                           "\"maxOnSec\":20,\"settleSec\":5,\"maxCycles\":0"),
+                           "\"maxOnSec\":20,\"maxCycles\":0"),
                    FloodConfigErrorCode::BadRelation});
   cases.push_back({docJson("\"wetOnMv\":777,\"dryOffMv\":1623,\"minOnSec\":8,\"minOffSec\":20,"
-                           "\"maxOnSec\":120,\"settleSec\":5,\"maxCycles\":0,"
+                           "\"maxOnSec\":120,\"maxCycles\":0,"
                            "\"apPassword\":\"corta\""),
                    FloodConfigErrorCode::OutOfRange});
   cases.push_back({docJson("\"wetOnMv\":777,\"dryOffMv\":1623,\"minOnSec\":8,\"minOffSec\":20,"
-                           "\"maxOnSec\":120,\"settleSec\":5"),
+                           "\"maxOnSec\":120"),
                    FloodConfigErrorCode::MissingField});
   cases.push_back({"{\"schemaVersion\":1}", FloodConfigErrorCode::MissingField});
   cases.push_back({"{\"params\":{" + std::string(kValidBody) + "}}",
@@ -936,7 +984,6 @@ void test_import_rejects_invalid_documents() {
 
 void test_import_rejected_leaves_config_untouched() {
   FloodParams params = floodFactoryParams();
-  params.settleMs = 7000;
   params.maxCycles = 4;
   FloodConfigDoc original;
   floodConfigDocBuild(original, params, 2400, 150, true);
@@ -952,7 +999,6 @@ void test_import_rejected_leaves_config_untouched() {
   // Todo igual que antes del intento fallido.
   TEST_ASSERT_EQUAL_UINT32(original.params.wetOnMv, target.params.wetOnMv);
   TEST_ASSERT_EQUAL_UINT32(original.params.dryOffMv, target.params.dryOffMv);
-  TEST_ASSERT_EQUAL_UINT32(original.params.settleMs, target.params.settleMs);
   TEST_ASSERT_EQUAL_UINT16(original.params.maxCycles, target.params.maxCycles);
   TEST_ASSERT_EQUAL_UINT32(original.dryCaptureMv, target.dryCaptureMv);
   TEST_ASSERT_EQUAL_UINT32(original.wetCaptureMv, target.wetCaptureMv);
@@ -963,6 +1009,31 @@ void test_import_rejected_leaves_config_untouched() {
   TEST_ASSERT_TRUE(floodConfigFromJson(good.c_str(), good.length(), target, err));
   TEST_ASSERT_EQUAL_UINT32(777, target.params.wetOnMv);
   TEST_ASSERT_EQUAL_UINT32(1623, target.params.dryOffMv);
+}
+
+void test_import_accepts_legacy_v1_and_ignores_settle() {
+  // Un archivo exportado con la version anterior (settleSec configurable) tiene
+  // que importarse sin fallar, ignorando ese campo.
+  const std::string legacy =
+      "{\"schemaVersion\":1,\"device\":\"FloodRelay-E874\",\"firmware\":\"1.0.0\","
+      "\"params\":{\"wetOnMv\":777,\"dryOffMv\":1623,\"minOnSec\":3,\"minOffSec\":20,"
+      "\"maxOnSec\":120,\"settleSec\":5,\"maxCycles\":0}}";
+
+  FloodConfigDoc doc;
+  doc.params = floodFactoryParams();
+  FloodConfigError err;
+  TEST_ASSERT_TRUE(floodConfigFromJson(legacy.c_str(), legacy.length(), doc, err));
+  TEST_ASSERT_TRUE(doc.legacySettleIgnored);
+  TEST_ASSERT_EQUAL_UINT32(120000, doc.params.maxOnMs);
+  TEST_ASSERT_EQUAL_UINT32(20000, doc.params.minOffMs);
+
+  // Un settleSec con tipo raro si se rechaza.
+  const std::string bad =
+      "{\"schemaVersion\":1,\"params\":{\"wetOnMv\":777,\"dryOffMv\":1623,\"minOnSec\":3,"
+      "\"minOffSec\":20,\"maxOnSec\":120,\"settleSec\":\"cinco\",\"maxCycles\":0}}";
+  FloodConfigDoc other;
+  TEST_ASSERT_FALSE(floodConfigFromJson(bad.c_str(), bad.length(), other, err));
+  TEST_ASSERT_EQUAL(asInt(FloodConfigErrorCode::WrongType), asInt(err.code));
 }
 
 void test_config_diff_reports_changes() {
@@ -1117,7 +1188,7 @@ void test_web_page_ids_match_script() {
 
   // Los campos de tiempos y limites tienen que estar todos en el HTML.
   const char* fields[] = {"wetOnMv", "dryOffMv", "minOnSec", "minOffSec",
-                          "maxOnSec", "settleSec", "maxCycles", "apPassword"};
+                          "maxOnSec", "maxCycles", "apPassword"};
   for (size_t i = 0; i < sizeof(fields) / sizeof(fields[0]); ++i) {
     const std::string needle = std::string("id=\"") + fields[i] + "\"";
     TEST_ASSERT_TRUE(html.find(needle) != std::string::npos);
@@ -1165,6 +1236,8 @@ int main(int, char**) {
   RUN_TEST(test_parameter_validation_ranges);
   RUN_TEST(test_factory_defaults_come_from_measured_captures);
   RUN_TEST(test_defaults_are_coherent);
+  RUN_TEST(test_factory_profile_is_short_spaced_bursts);
+  RUN_TEST(test_settle_is_fixed_and_locks_need_sustained_dry);
   RUN_TEST(test_boot_button_hold_detector);
   RUN_TEST(test_config_channel_publishes_whole_struct);
   RUN_TEST(test_command_queue_is_bounded_and_fifo);
@@ -1175,6 +1248,7 @@ int main(int, char**) {
   RUN_TEST(test_config_json_roundtrip);
   RUN_TEST(test_import_rejects_invalid_documents);
   RUN_TEST(test_import_rejected_leaves_config_untouched);
+  RUN_TEST(test_import_accepts_legacy_v1_and_ignores_settle);
   RUN_TEST(test_config_diff_reports_changes);
   RUN_TEST(test_section_resets_keep_the_rest);
   RUN_TEST(test_detection_is_wet_while_pump_waits_for_min_off);
