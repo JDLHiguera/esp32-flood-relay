@@ -452,5 +452,6 @@ void webStart(const char* ssid, const char* password) {
 
   xTaskCreatePinnedToCore(&webTask, "web", FLOOD_WEB_TASK_STACK, nullptr,
                           FLOOD_WEB_TASK_PRIORITY, nullptr, FLOOD_WEB_TASK_CORE);
-  Serial.println(F("[web] servidor HTTP arrancado en el core 0"));
+  Serial.printf("[web] servidor HTTP arrancado en el core 0 (pagina en flash: %u bytes)\n",
+                static_cast<unsigned>(sizeof(FLOOD_INDEX_HTML) - 1));
 }
