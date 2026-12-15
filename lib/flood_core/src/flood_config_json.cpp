@@ -26,6 +26,7 @@ class Writer {
     snprintf(buffer, sizeof(buffer), "%lu", static_cast<unsigned long>(value));
     raw(buffer);
   }
+  void flag(bool value) { raw(value ? "true" : "false"); }
   void quoted(const char* text) {
     ch('"');
     for (const char* c = text; *c != '\0'; ++c) {
@@ -116,6 +117,21 @@ class Reader {
     return true;
   }
 
+  bool readBool(bool& out) {
+    skipWhitespace();
+    if (static_cast<size_t>(end_ - p_) >= 4 && strncmp(p_, "true", 4) == 0) {
+      p_ += 4;
+      out = true;
+      return true;
+    }
+    if (static_cast<size_t>(end_ - p_) >= 5 && strncmp(p_, "false", 5) == 0) {
+      p_ += 5;
+      out = false;
+      return true;
+    }
+    return false;
+  }
+
   // Salta arrays, objetos y escalares que no nos interesan (para dar un error
   // claro cuando aparece un campo desconocido que lleva un objeto dentro).
   bool skipValue(uint8_t depth) {
@@ -204,6 +220,18 @@ void mapParamError(const FloodParamError& paramError, FloodConfigError& err) {
     case FloodParamField::ApPassword:
       setError(err, FloodConfigErrorCode::OutOfRange, "params.apPassword");
       break;
+    case FloodParamField::Relay1Pin:
+      setError(err, FloodConfigErrorCode::OutOfRange, "params.relay1Pin");
+      break;
+    case FloodParamField::Relay2Pin:
+      setError(err, FloodConfigErrorCode::OutOfRange, "params.relay2Pin");
+      break;
+    case FloodParamField::RelayPinReserved:
+      setError(err, FloodConfigErrorCode::BadRelation, "params.relay1Pin");
+      break;
+    case FloodParamField::RelayPinClash:
+      setError(err, FloodConfigErrorCode::BadRelation, "params.relay2Pin");
+      break;
     case FloodParamField::None:
       setError(err, FloodConfigErrorCode::None, "");
       break;
@@ -268,6 +296,48 @@ bool parseParams(Reader& reader, FloodParams& params, bool& hasPassword, bool& l
       strncpy(params.apPassword, password, sizeof(params.apPassword) - 1);
       params.apPassword[sizeof(params.apPassword) - 1] = '\0';
       hasPassword = true;
+    } else if (strncmp(key, "relay", 5) == 0) {
+      uint8_t slot = 0;
+      const char* rest = key + 5;
+      uint8_t digit = static_cast<uint8_t>(*rest - '0');
+      if (digit < 1 || digit > FLOOD_RELAY_SLOTS) {
+        char path[FLOOD_CONFIG_FIELD_NAME + 8];
+        snprintf(path, sizeof(path), "params.%s", key);
+        setError(err, FloodConfigErrorCode::UnknownField, path);
+        return false;
+      }
+      slot = static_cast<uint8_t>(digit - 1);
+      ++rest;
+      char path[FLOOD_CONFIG_FIELD_NAME + 8];
+      snprintf(path, sizeof(path), "params.%s", key);
+      if (strcmp(rest, "Enabled") == 0) {
+        bool flag = false;
+        if (!reader.readBool(flag)) {
+          setError(err, FloodConfigErrorCode::WrongType, path);
+          return false;
+        }
+        params.relayEnabled[slot] = flag;
+      } else if (strcmp(rest, "ActiveLow") == 0) {
+        bool flag = false;
+        if (!reader.readBool(flag)) {
+          setError(err, FloodConfigErrorCode::WrongType, path);
+          return false;
+        }
+        params.relayActiveLow[slot] = flag;
+      } else if (strcmp(rest, "Pin") == 0) {
+        if (!reader.readUnsigned(value)) {
+          setError(err, FloodConfigErrorCode::WrongType, path);
+          return false;
+        }
+        if (value > 255) {
+          setError(err, FloodConfigErrorCode::OutOfRange, path);
+          return false;
+        }
+        params.relayPin[slot] = static_cast<uint8_t>(value);
+      } else {
+        setError(err, FloodConfigErrorCode::UnknownField, path);
+        return false;
+      }
     } else if (strcmp(key, "settleSec") == 0) {
       // Campo de la version 1: se acepta, se valida como numero y se IGNORA.
       uint32_t ignored = 0;
@@ -391,6 +461,18 @@ size_t floodConfigToJson(const FloodConfigDoc& doc, bool includePassword, char* 
   writer.number(doc.params.maxOnMs / 1000UL);
   writer.raw(",\"maxCycles\":");
   writer.number(doc.params.maxCycles);
+  for (uint8_t slot = 0; slot < FLOOD_RELAY_SLOTS; ++slot) {
+    char key[24];
+    snprintf(key, sizeof(key), ",\"relay%uEnabled\":", static_cast<unsigned>(slot + 1));
+    writer.raw(key);
+    writer.flag(doc.params.relayEnabled[slot]);
+    snprintf(key, sizeof(key), ",\"relay%uPin\":", static_cast<unsigned>(slot + 1));
+    writer.raw(key);
+    writer.number(doc.params.relayPin[slot]);
+    snprintf(key, sizeof(key), ",\"relay%uActiveLow\":", static_cast<unsigned>(slot + 1));
+    writer.raw(key);
+    writer.flag(doc.params.relayActiveLow[slot]);
+  }
   writer.raw(",\"apSsid\":");
   writer.quoted(doc.device);
   if (includePassword && doc.hasPassword) {
@@ -453,6 +535,7 @@ bool floodConfigFromJson(const char* json, size_t length, FloodConfigDoc& doc,
         return false;
       }
       if (version != FLOOD_CONFIG_SCHEMA_VERSION &&
+          version != FLOOD_CONFIG_V2_SCHEMA_VERSION &&
           version != FLOOD_CONFIG_LEGACY_SCHEMA_VERSION) {
         setError(err, FloodConfigErrorCode::UnsupportedSchemaVersion, "schemaVersion");
         return false;
@@ -571,7 +654,7 @@ void floodConfigErrorText(const FloodConfigError& err, char* out, size_t capacit
       }
       break;
     case FloodConfigErrorCode::UnsupportedSchemaVersion:
-      snprintf(out, capacity, "Version de archivo no soportada en \"%s\" (se admite la 1).", field);
+      snprintf(out, capacity, "Version de archivo no soportada en \"%s\" (se admiten la 1, la 2 y la 3).", field);
       break;
     case FloodConfigErrorCode::BadCalibration:
       snprintf(out, capacity,
@@ -604,6 +687,10 @@ const char* floodConfigFieldLabel(FloodConfigField field) {
       return "contrasena del WiFi";
     case FloodConfigField::Calibration:
       return "calibracion";
+    case FloodConfigField::Relay1:
+      return "rele 1";
+    case FloodConfigField::Relay2:
+      return "rele 2";
   }
   return "?";
 }
@@ -622,6 +709,9 @@ const char* floodConfigFieldUnit(FloodConfigField field) {
     case FloodConfigField::ApPassword:
       return "";
     case FloodConfigField::Calibration:
+      return "";
+    case FloodConfigField::Relay1:
+    case FloodConfigField::Relay2:
       return "";
   }
   return "";
@@ -653,6 +743,18 @@ size_t floodConfigDiff(const FloodConfigDoc& current, const FloodConfigDoc& next
   if (next.hasCalibration &&
       (current.dryCaptureMv != next.dryCaptureMv || current.wetCaptureMv != next.wetCaptureMv)) {
     add(FloodConfigField::Calibration, current.dryCaptureMv, next.dryCaptureMv);
+  }
+
+  // Reles: se resume un solo cambio por rele aunque toque habilitado, pin y
+  // polaridad. El valor empaquetado solo sirve para detectar "cambio"; la
+  // pagina lo muestra como "cambia la configuracion del pin".
+  for (uint8_t slot = 0; slot < FLOOD_RELAY_SLOTS; ++slot) {
+    const auto packed = [](const FloodParams& p, uint8_t s) {
+      return static_cast<uint32_t>(p.relayPin[s]) +
+             (p.relayEnabled[s] ? 100u : 0u) + (p.relayActiveLow[s] ? 1000u : 0u);
+    };
+    add(slot == 0 ? FloodConfigField::Relay1 : FloodConfigField::Relay2,
+        packed(current.params, slot), packed(next.params, slot));
   }
   return count;
 }

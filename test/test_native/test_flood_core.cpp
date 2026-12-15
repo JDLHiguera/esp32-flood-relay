@@ -884,7 +884,7 @@ void test_config_json_roundtrip() {
   char json[1024];
   const size_t needed = floodConfigToJson(doc, true, json, sizeof(json));
   TEST_ASSERT_LESS_THAN_UINT32(sizeof(json), static_cast<uint32_t>(needed));
-  TEST_ASSERT_NOT_NULL(std::strstr(json, "\"schemaVersion\":2"));
+  TEST_ASSERT_NOT_NULL(std::strstr(json, "\"schemaVersion\":3"));
   TEST_ASSERT_NOT_NULL(std::strstr(json, "Clave \\\"rara\\\" 2026"));
   TEST_ASSERT_NOT_NULL(std::strstr(json, "\"dryMv\":2259"));
 
@@ -926,7 +926,7 @@ void test_import_rejects_invalid_documents() {
                    FloodConfigErrorCode::UnknownField});
   cases.push_back({docJson(std::string(kValidBody) + ",\"apSsid\":\"X\",\"nuevo\":true"),
                    FloodConfigErrorCode::UnknownField});
-  cases.push_back({"{\"schemaVersion\":3,\"params\":{" + std::string(kValidBody) + "}}",
+  cases.push_back({"{\"schemaVersion\":4,\"params\":{" + std::string(kValidBody) + "}}",
                    FloodConfigErrorCode::UnsupportedSchemaVersion});
   cases.push_back({docJson("\"wetOnMv\":\"777\",\"dryOffMv\":1623,\"minOnSec\":8,"
                            "\"minOffSec\":20,\"maxOnSec\":120,\"maxCycles\":0"),
@@ -1151,6 +1151,195 @@ void test_blocked_by_reports_cycles_and_sensor() {
 }
 
 // ---------------------------------------------------------------------------
+// Reles: dos canales del HL-52S con pin y polaridad configurables
+// ---------------------------------------------------------------------------
+
+void test_factory_relays_default_to_one_channel_on_gpio26() {
+  const FloodParams params = floodFactoryParams();
+  TEST_ASSERT_TRUE(params.relayEnabled[0]);
+  TEST_ASSERT_EQUAL_UINT8(26, params.relayPin[0]);
+  TEST_ASSERT_TRUE(params.relayActiveLow[0]);
+  TEST_ASSERT_FALSE(params.relayEnabled[1]);
+  TEST_ASSERT_EQUAL_UINT8(25, params.relayPin[1]);
+  TEST_ASSERT_TRUE(params.relayActiveLow[1]);
+
+  FloodParamError err;
+  TEST_ASSERT_TRUE(floodValidateParams(params, err));
+}
+
+void test_relay_pins_are_validated() {
+  const FloodParams base = floodFactoryParams();
+  FloodParamError err;
+
+  // Pin fuera de la lista permitida (12 es de strapping).
+  FloodParams p = base;
+  p.relayPin[0] = 12;
+  TEST_ASSERT_FALSE(floodValidateParams(p, err));
+  TEST_ASSERT_EQUAL(asInt(FloodParamField::Relay1Pin), asInt(err.field));
+  TEST_ASSERT_TRUE(std::strlen(floodParamErrorMessage(err)) > 20);
+
+  p = base;
+  p.relayEnabled[1] = true;
+  p.relayPin[1] = 6;  // flash SPI
+  TEST_ASSERT_FALSE(floodValidateParams(p, err));
+  TEST_ASSERT_EQUAL(asInt(FloodParamField::Relay2Pin), asInt(err.field));
+
+  // El pin de la sonda y el del LED tienen mensaje propio.
+  p = base;
+  p.relayPin[0] = FLOOD_PIN_MOISTURE;
+  TEST_ASSERT_FALSE(floodValidateParams(p, err));
+  TEST_ASSERT_EQUAL(asInt(FloodParamField::RelayPinReserved), asInt(err.field));
+
+  p = base;
+  p.relayPin[0] = FLOOD_PIN_STATUS_LED;
+  TEST_ASSERT_FALSE(floodValidateParams(p, err));
+  TEST_ASSERT_EQUAL(asInt(FloodParamField::RelayPinReserved), asInt(err.field));
+
+  // Dos reles habilitados no pueden compartir pin.
+  p = base;
+  p.relayEnabled[1] = true;
+  p.relayPin[1] = p.relayPin[0];
+  TEST_ASSERT_FALSE(floodValidateParams(p, err));
+  TEST_ASSERT_EQUAL(asInt(FloodParamField::RelayPinClash), asInt(err.field));
+
+  // Valido: segundo canal en otro pin permitido y con polaridad alta.
+  p = base;
+  p.relayEnabled[1] = true;
+  p.relayPin[1] = 33;
+  p.relayActiveLow[1] = false;
+  TEST_ASSERT_TRUE(floodValidateParams(p, err));
+
+  // Un rele deshabilitado no ocupa su pin: puede repetirlo sin molestar.
+  p = base;
+  p.relayPin[1] = p.relayPin[0];
+  TEST_ASSERT_TRUE(floodValidateParams(p, err));
+
+  // La lista de pines permitidos es la que se publica en la pagina.
+  TEST_ASSERT_TRUE(floodRelayPinAllowed(4));
+  TEST_ASSERT_TRUE(floodRelayPinAllowed(33));
+  TEST_ASSERT_FALSE(floodRelayPinAllowed(6));
+  TEST_ASSERT_FALSE(floodRelayPinAllowed(FLOOD_PIN_MOISTURE));
+}
+
+void test_config_json_carries_relays_and_tolerates_old_files() {
+  FloodParams params = floodFactoryParams();
+  params.relayEnabled[1] = true;
+  params.relayPin[1] = 33;
+  params.relayActiveLow[1] = false;
+
+  FloodConfigDoc doc;
+  floodConfigDocBuild(doc, params, 2259, 142, true);
+  char json[1024];
+  const size_t needed = floodConfigToJson(doc, true, json, sizeof(json));
+  TEST_ASSERT_LESS_THAN_UINT32(sizeof(json), static_cast<uint32_t>(needed));
+  TEST_ASSERT_NOT_NULL(std::strstr(json, "\"relay1Enabled\":true"));
+  TEST_ASSERT_NOT_NULL(std::strstr(json, "\"relay1Pin\":26"));
+  TEST_ASSERT_NOT_NULL(std::strstr(json, "\"relay1ActiveLow\":true"));
+  TEST_ASSERT_NOT_NULL(std::strstr(json, "\"relay2Enabled\":true"));
+  TEST_ASSERT_NOT_NULL(std::strstr(json, "\"relay2Pin\":33"));
+  TEST_ASSERT_NOT_NULL(std::strstr(json, "\"relay2ActiveLow\":false"));
+
+  FloodConfigDoc parsed;
+  parsed.params = floodFactoryParams();
+  FloodConfigError err;
+  TEST_ASSERT_TRUE(floodConfigFromJson(json, std::strlen(json), parsed, err));
+  TEST_ASSERT_TRUE(parsed.params.relayEnabled[1]);
+  TEST_ASSERT_EQUAL_UINT8(33, parsed.params.relayPin[1]);
+  TEST_ASSERT_FALSE(parsed.params.relayActiveLow[1]);
+
+  // Un archivo v2 (sin campos de rele) se acepta y deja los reles del equipo:
+  // asi una copia antigua no cambia el cableado por sorpresa.
+  FloodParams current = floodFactoryParams();
+  current.relayEnabled[1] = true;
+  current.relayPin[1] = 33;
+  FloodConfigDoc target;
+  floodConfigDocBuild(target, current, 2259, 142, true);
+  const std::string v2 = docJson(kValidBody);
+  TEST_ASSERT_TRUE(floodConfigFromJson(v2.c_str(), v2.length(), target, err));
+  TEST_ASSERT_TRUE(target.params.relayEnabled[1]);
+  TEST_ASSERT_EQUAL_UINT8(33, target.params.relayPin[1]);
+  TEST_ASSERT_EQUAL_UINT8(26, target.params.relayPin[0]);
+
+  // Un pin no permitido en el archivo se rechaza entero.
+  const std::string bad = docJson(std::string(kValidBody) + ",\"relay1Pin\":7");
+  FloodConfigDoc reject;
+  floodConfigDocBuild(reject, floodFactoryParams(), 2259, 142, true);
+  TEST_ASSERT_FALSE(floodConfigFromJson(bad.c_str(), bad.length(), reject, err));
+  TEST_ASSERT_EQUAL(asInt(FloodConfigErrorCode::OutOfRange), asInt(err.code));
+  TEST_ASSERT_EQUAL_STRING("params.relay1Pin", err.field);
+
+  // Y un tipo raro en el interruptor tampoco pasa.
+  const std::string wrong = docJson(std::string(kValidBody) + ",\"relay2Enabled\":\"si\"");
+  FloodConfigDoc reject2;
+  floodConfigDocBuild(reject2, floodFactoryParams(), 2259, 142, true);
+  TEST_ASSERT_FALSE(floodConfigFromJson(wrong.c_str(), wrong.length(), reject2, err));
+  TEST_ASSERT_EQUAL(asInt(FloodConfigErrorCode::WrongType), asInt(err.code));
+}
+
+void test_config_diff_reports_relay_changes() {
+  FloodParams params = floodFactoryParams();
+  FloodConfigDoc before;
+  floodConfigDocBuild(before, params, 2259, 142, true);
+
+  params.relayEnabled[1] = true;
+  params.relayPin[1] = 27;
+  FloodConfigDoc after;
+  floodConfigDocBuild(after, params, 2259, 142, true);
+
+  FloodConfigChange changes[12];
+  const size_t count = floodConfigDiff(before, after, changes, 12);
+  TEST_ASSERT_EQUAL_UINT32(1u, static_cast<unsigned>(count));
+  TEST_ASSERT_EQUAL(asInt(FloodConfigField::Relay2), asInt(changes[0].field));
+  TEST_ASSERT_EQUAL_STRING("rele 2", floodConfigFieldLabel(changes[0].field));
+
+  // Cambiar solo la polaridad del otro rele tambien cuenta como cambio.
+  params.relayActiveLow[0] = false;
+  FloodConfigDoc third;
+  floodConfigDocBuild(third, params, 2259, 142, true);
+  const size_t polaridad = floodConfigDiff(after, third, changes, 12);
+  TEST_ASSERT_EQUAL_UINT32(1u, static_cast<unsigned>(polaridad));
+  TEST_ASSERT_EQUAL(asInt(FloodConfigField::Relay1), asInt(changes[0].field));
+}
+
+void test_web_page_poll_never_refills_inputs() {
+  const std::string html(FLOOD_INDEX_HTML);
+
+  // El sondeo periodico usa render(d, false): con fill=false no se toca ningun
+  // input, que era el fallo real ("el valor vuelve al anterior al escribir").
+  const size_t start = html.find("function poll(){");
+  TEST_ASSERT_TRUE(start != std::string::npos);
+  const size_t next = html.find("\n  EDITABLE.forEach", start);
+  TEST_ASSERT_TRUE(next != std::string::npos);
+  const std::string pollBody = html.substr(start, next - start);
+  TEST_ASSERT_NULL(std::strstr(pollBody.c_str(), "applyConfigToInputs"));
+  TEST_ASSERT_NOT_NULL(std::strstr(pollBody.c_str(), "render(d, false)"));
+
+  // Solo las acciones explicitas vuelven a rellenar los campos.
+  TEST_ASSERT_NOT_NULL(std::strstr(FLOOD_INDEX_HTML, "function refreshNow(){\n    return fetchStatus().then(function(d){ render(d, true); })"));
+  TEST_ASSERT_NOT_NULL(std::strstr(FLOOD_INDEX_HTML, "if (fill) {\n      applyConfigToInputs(d.config);"));
+
+  // Estado "sucio" visible y boton de descartar.
+  TEST_ASSERT_NOT_NULL(std::strstr(FLOOD_INDEX_HTML, "id=\"dirtyBar\""));
+  TEST_ASSERT_NOT_NULL(std::strstr(FLOOD_INDEX_HTML, "id=\"discardBtn\""));
+  TEST_ASSERT_NOT_NULL(std::strstr(FLOOD_INDEX_HTML, "function setDirty"));
+
+  // Los campos de los dos reles existen y los pines ofrecidos son los mismos
+  // que acepta el firmware.
+  const char* relayIds[] = {"relay1Enabled", "relay1Pin", "relay1ActiveLow",
+                            "relay2Enabled", "relay2Pin", "relay2ActiveLow",
+                            "relay1State",  "relay2State"};
+  for (size_t i = 0; i < sizeof(relayIds) / sizeof(relayIds[0]); ++i) {
+    const std::string needle = std::string("id=\"") + relayIds[i] + "\"";
+    TEST_ASSERT_TRUE(html.find(needle) != std::string::npos);
+  }
+  for (size_t i = 0; i < FLOOD_RELAY_ALLOWED_PIN_COUNT; ++i) {
+    char option[32];
+    std::snprintf(option, sizeof(option), "value=\"%u\"", static_cast<unsigned>(FLOOD_RELAY_ALLOWED_PINS[i]));
+    TEST_ASSERT_TRUE(html.find(option) != std::string::npos);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Pagina web: coherencia entre los id del HTML y los que usa el script
 // ---------------------------------------------------------------------------
 
@@ -1254,6 +1443,11 @@ int main(int, char**) {
   RUN_TEST(test_detection_is_wet_while_pump_waits_for_min_off);
   RUN_TEST(test_detection_is_dry_while_pump_still_in_min_on);
   RUN_TEST(test_blocked_by_reports_cycles_and_sensor);
+  RUN_TEST(test_factory_relays_default_to_one_channel_on_gpio26);
+  RUN_TEST(test_relay_pins_are_validated);
+  RUN_TEST(test_config_json_carries_relays_and_tolerates_old_files);
+  RUN_TEST(test_config_diff_reports_relay_changes);
+  RUN_TEST(test_web_page_poll_never_refills_inputs);
   RUN_TEST(test_web_page_ids_match_script);
   return UNITY_END();
 }

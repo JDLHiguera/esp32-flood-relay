@@ -29,6 +29,18 @@ bool floodPasswordValid(const char* password) {
   return true;
 }
 
+bool floodRelayPinAllowed(uint8_t pin) {
+  for (size_t i = 0; i < FLOOD_RELAY_ALLOWED_PIN_COUNT; ++i) {
+    if (FLOOD_RELAY_ALLOWED_PINS[i] == pin) return true;
+  }
+  return false;
+}
+
+bool floodRelayActiveLow(const FloodParams& params, uint8_t slot) {
+  if (slot >= FLOOD_RELAY_SLOTS) return true;
+  return params.relayActiveLow[slot];
+}
+
 bool floodValidateParams(const FloodParams& params, FloodParamError& err) {
   err.field = FloodParamField::None;
 
@@ -62,6 +74,24 @@ bool floodValidateParams(const FloodParams& params, FloodParamError& err) {
   if (!floodPasswordValid(params.apPassword)) {
     return fail(err, FloodParamField::ApPassword);
   }
+
+  // Reles: solo se valida lo que esta habilitado. Un rele deshabilitado
+  // conserva su pin guardado sin tocar nada, asi que no se le pide nada.
+  for (uint8_t slot = 0; slot < FLOOD_RELAY_SLOTS; ++slot) {
+    if (!params.relayEnabled[slot]) continue;
+    const uint8_t pin = params.relayPin[slot];
+    if (pin == FLOOD_PIN_MOISTURE) return fail(err, FloodParamField::RelayPinReserved);
+#if FLOOD_ENABLE_STATUS_LED
+    if (pin == FLOOD_PIN_STATUS_LED) return fail(err, FloodParamField::RelayPinReserved);
+#endif
+    if (!floodRelayPinAllowed(pin)) {
+      return fail(err, slot == 0 ? FloodParamField::Relay1Pin : FloodParamField::Relay2Pin);
+    }
+  }
+  if (params.relayEnabled[0] && params.relayEnabled[1] &&
+      params.relayPin[0] == params.relayPin[1]) {
+    return fail(err, FloodParamField::RelayPinClash);
+  }
   return true;
 }
 
@@ -87,6 +117,14 @@ const char* floodParamErrorMessage(const FloodParamError& err) {
       return "El limite de ciclos debe estar entre 0 (sin limite) y 10000.";
     case FloodParamField::ApPassword:
       return "La contrasena del WiFi debe tener entre 8 y 63 caracteres sin acentos ni simbolos de control.";
+    case FloodParamField::Relay1Pin:
+      return "El pin del rele 1 no esta permitido: elige uno de 4, 5, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32 o 33.";
+    case FloodParamField::Relay2Pin:
+      return "El pin del rele 2 no esta permitido: elige uno de 4, 5, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32 o 33.";
+    case FloodParamField::RelayPinReserved:
+      return "Ese pin no se puede usar para un rele: es el de la sonda o el del LED de estado.";
+    case FloodParamField::RelayPinClash:
+      return "Los dos reles habilitados no pueden compartir el mismo pin.";
   }
   return "Parametros no validos.";
 }
@@ -105,6 +143,11 @@ FloodParams floodFactoryParams() {
   params.minOffMs = FLOOD_MIN_OFF_MS;
   params.maxOnMs = FLOOD_MAX_ON_MS;
   params.maxCycles = FLOOD_MAX_CYCLES;
+  for (uint8_t slot = 0; slot < FLOOD_RELAY_SLOTS; ++slot) {
+    params.relayEnabled[slot] = FLOOD_RELAY_DEFAULT_ENABLED[slot];
+    params.relayPin[slot] = FLOOD_RELAY_DEFAULT_PIN[slot];
+    params.relayActiveLow[slot] = FLOOD_RELAY_DEFAULT_ACTIVE_LOW[slot];
+  }
   strncpy(params.apPassword, FLOOD_AP_DEFAULT_PASSWORD, sizeof(params.apPassword) - 1);
   params.apPassword[sizeof(params.apPassword) - 1] = '\0';
   return params;

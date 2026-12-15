@@ -9,6 +9,7 @@
 
 #include <stdint.h>
 
+#include "flood_config.h"
 #include "flood_controller.h"
 
 // Parametros editables desde la pagina web o el puerto serie.
@@ -21,6 +22,13 @@ struct FloodParams {
   uint16_t maxCycles; // 0 = sin limite de ciclos
   // El asentamiento (kSettleMs) ya NO es un parametro de usuario: es una
   // constante interna de flood_config.h.
+  //
+  // Reles: cuantos se usan (relayEnabled), en que pin (relayPin) y con que
+  // polaridad (relayActiveLow). Los dos siguen la misma decision de control:
+  // hay una sola sonda, asi que son dos bombas en paralelo, no dos circuitos.
+  bool relayEnabled[FLOOD_RELAY_SLOTS];
+  uint8_t relayPin[FLOOD_RELAY_SLOTS];
+  bool relayActiveLow[FLOOD_RELAY_SLOTS];
   char apPassword[33]; // WPA2 del punto de acceso, 8..63 caracteres
 };
 
@@ -48,7 +56,11 @@ enum class FloodParamField : uint8_t {
   MaxOn,
   MaxCycles,
   MaxOnVsMinOn,
-  ApPassword
+  ApPassword,
+  Relay1Pin,      // el pin elegido para el rele 1 no esta en la lista
+  Relay2Pin,      // idem para el rele 2
+  RelayPinReserved,  // el pin es el de la sonda o el del LED de estado
+  RelayPinClash   // los dos reles habilitados comparten pin
 };
 
 struct FloodParamError {
@@ -73,8 +85,15 @@ FloodSettings floodSettingsFromParams(const FloodParams& params);
 // Valida una contrasena WPA2-PSK: 8..63 caracteres imprimibles.
 bool floodPasswordValid(const char* password);
 
+// true si el pin se puede usar como salida de rele (FLOOD_RELAY_ALLOWED_PINS).
+bool floodRelayPinAllowed(uint8_t pin);
+
+// true si el rele esta configurado como activo a nivel bajo.
+bool floodRelayActiveLow(const FloodParams& params, uint8_t slot);
+
 // Restauran UNA seccion a los valores de fabrica dejando el resto intacto:
 // - umbrales: solo wetOnMv/dryOffMv (no toca calibracion ni contrasena)
-// - tiempos: solo minOn/minOff/maxOn/settle/maxCycles
+// - tiempos: solo minOn/minOff/maxOn/maxCycles (los reles son cableado y se
+//   quedan como estan; solo el "restaurar fabrica" completo los devuelve)
 FloodParams floodApplyFactoryThresholds(const FloodParams& current);
 FloodParams floodApplyFactoryTimes(const FloodParams& current);

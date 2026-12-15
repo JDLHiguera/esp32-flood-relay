@@ -42,7 +42,8 @@ Placa vista **con el conector USB-C a la izquierda** (la orientación del silksc
 | --- | --- | --- | --- |
 | Relé HL-52S | `VCC` | **VIN** (5 V del USB) | Extremo izquierdo de la fila, junto a `GND` |
 | Relé HL-52S | `GND` | `GND` | |
-| Relé HL-52S | `IN1` | `GPIO26` | LOW excita el relé |
+| Relé HL-52S | `IN1` | `GPIO26` | Canal 1 (por defecto): LOW excita el relé. El pin se cambia desde la página |
+| Relé HL-52S | `IN2` | *sin conectar* | Canal 2, opcional: por defecto deshabilitado en `GPIO25`; se habilita desde la página |
 | Sonda DFRobot | Rojo (`VCC`) | `3V3` | **3.3 V**, nunca 5 V |
 | Sonda DFRobot | Negro (`GND`) | `GND` | |
 | Sonda DFRobot | Amarillo (`AOUT`) | `GPIO34` | ADC1_CH6, solo entrada |
@@ -152,6 +153,7 @@ para poder recuperarlos si un día no encuentras la red.
 | **Modo** | Automático, forzar encendido o forzar apagado. |
 | **Umbrales** | Arranque de bomba (mojado, mV) y parada (seco, mV). |
 | **Tiempos y límites** | Mínimo encendida, mínimo apagada, máximo encendida y límite de ciclos (el asentamiento es fijo, 5 s). |
+| **Relés** | Cuántos canales del HL-52S se usan, en qué pin y con qué polaridad (ver [Relés](#relés-dos-canales)). |
 | **Red WiFi** | Nombre (fijo) y contraseña del AP. |
 | **Calibración en sitio** | Lectura actual + botones "capturar seco" y "capturar mojado". |
 | **Copias de seguridad** | Exportar/importar la configuración completa en JSON. |
@@ -179,6 +181,29 @@ Los valores por defecto de los umbrales salen de la calibración real de esta
 unidad (sonda seca 2259 mV, sumergida 142 mV): se deja un 30 % de margen sobre
 la captura de mojado y un 70 % sobre la de seco. **Aun así, se recomienda
 recalibrar en sitio** cada vez que se cambie la sonda, el cable o la ubicación.
+
+### Relés: dos canales
+
+El HL-52S tiene **dos canales** (`IN1` e `IN2`). La página deja elegir cuántos se
+usan, en qué pin y con qué polaridad:
+
+| Ajuste | Relé 1 | Relé 2 |
+| --- | --- | --- |
+| Habilitado | **sí** | **no** |
+| Pin por defecto | **GPIO26** | **GPIO25** |
+| Polaridad por defecto | **activo a nivel bajo** (HL-52S) | activo a nivel bajo |
+
+- Los dos relés siguen **la misma decisión de control**: hay una sola sonda, de
+  modo que son dos bombas (o dos contactos) en paralelo, no dos circuitos
+  independientes. Las órdenes de forzar actúan sobre todos los habilitados.
+- Un relé deshabilitado deja su pin **como entrada**: no se fuerza ningún nivel.
+- Pines permitidos: **4, 5, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32,
+  33**. Quedan fuera los del flash (6–11), los de sólo entrada (34–39, ahí está
+  la sonda), los de arranque y el LED (0, 2, 12, 15) y el puerto serie (1, 3).
+  Los dos relés **no pueden compartir pin**; el servidor lo valida y también
+  rechaza esos casos al importar un archivo.
+- Cambiar la polaridad sirve para módulos que excitan con nivel alto. Con el
+  HL-52S, déjala en **activo a nivel bajo**.
 
 ### Modo forzado (y por qué caduca solo)
 
@@ -228,13 +253,15 @@ El archivo, la API y la interfaz usan **el mismo documento JSON** (una sola seri
 
 ```json
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "device": "FloodRelay-E874",
-  "firmware": "1.1.0",
+  "firmware": "1.1.1",
   "params": {
     "wetOnMv": 777, "dryOffMv": 1623,
     "minOnSec": 1, "minOffSec": 300, "maxOnSec": 5,
     "maxCycles": 0,
+    "relay1Enabled": true, "relay1Pin": 26, "relay1ActiveLow": true,
+    "relay2Enabled": false, "relay2Pin": 25, "relay2ActiveLow": true,
     "apSsid": "FloodRelay-E874",
     "apPassword": "AguaFuera2026"
   },
@@ -251,7 +278,9 @@ El archivo, la API y la interfaz usan **el mismo documento JSON** (una sola seri
 | `POST` | `/api/mode?mode=auto\|on\|off` | Cambia el modo de la bomba |
 | `POST` | `/api/factory` | Restaura los valores de fábrica |
 
-Si el documento no trae `apPassword` o `calibration`, se conservan los valores actuales.
+Si el documento no trae `apPassword`, `calibration` o los campos de relé, se
+conservan los valores actuales: una copia de la versión anterior (v1 o v2) se
+puede importar sin cambiar el cableado por sorpresa.
 
 ### Seguridad de la red
 
@@ -288,15 +317,16 @@ Ejemplo de log:
 
 ```
 === ESP32 flood relay: detector de inundacion ===
-rele: GPIO26 (activo a LOW) | sonda: GPIO34 (ADC1)
+sonda: GPIO34 (ADC1)
 [config] parametros cargados de NVS
 --- configuracion ---
 calibracion: capturas SECO=2259 mV, MOJADO=142 mV (calibrada en sitio)
 umbrales: mojado <= 777 mV | seco >= 1623 mV (banda 846 mV)
-tiempos: min encendida=1 s, min apagada=300 s, max encendida=5 s, espera=5 s
+reles: 1) GPIO26 activo a LOW | 2) GPIO25 deshabilitado
+tiempos: min encendida=1 s, min apagada=300 s, max encendida=5 s (asentamiento fijo 5 s)
 [wifi] punto de acceso ACTIVO: SSID "FloodRelay-E874" contrasena "AguaFuera2026" -> http://192.168.4.1/
 [web] servidor HTTP arrancado en el core 0
-[arranque] rele en reposo, bomba apagada
+[arranque] reles en reposo, bomba apagada
 [    2427 ms] sonda  142 mV | mojado<=777 seco>=1623 | BOMBA ON       | AUTOMATICO        | bomba ON  | marcha 1 s, restan 118 s hasta el corte | ciclos 1
 >>> 122427 ms | ASENTANDO | motivo: maximo encendido alcanzado: descanso y nuevo intento
 ```
@@ -408,10 +438,13 @@ dos arranques separados por menos del mínimo apagado.
 
 ### Relé apagado desde el primer instante
 
-Lo primero que ejecuta `setup()` es `pinMode(26, OUTPUT)` y
-`digitalWrite(26, HIGH)`, antes de abrir el puerto serie, de NVS o del ADC.
-Además la sonda no se evalúa hasta pasado `FLOOD_STARTUP_GRACE_MS` (500 ms), así
-que ningún transitorio de arranque puede excitar la bobina.
+Los pines de los relés habilitados se ponen en su **estado de reposo** antes de
+abrir el puerto serie, del WiFi y del ADC. Como el pin es configurable, lo único
+que va antes es la lectura de la configuración en NVS (milisegundos, sin red):
+`setup()` lee NVS, pone cada relé habilitado como salida en reposo y deja los
+deshabilitados como entrada. Además la sonda no se evalúa hasta pasado
+`FLOOD_STARTUP_GRACE_MS` (500 ms), así que ningún transitorio de arranque puede
+excitar la bobina.
 
 ### Sin bloqueos
 

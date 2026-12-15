@@ -6,13 +6,15 @@
 // la API (GET/PUT /api/config) y la pagina web. Una sola serializacion.
 //
 //   {
-//     "schemaVersion": 1,
+//     "schemaVersion": 3,
 //     "device": "FloodRelay-E874",
-//     "firmware": "1.1.0",
+//     "firmware": "1.1.1",
 //     "params": {
 //       "wetOnMv": 777, "dryOffMv": 1623,
 //       "minOnSec": 1, "minOffSec": 300, "maxOnSec": 5,
 //       "maxCycles": 0,
+//       "relay1Enabled": true, "relay1Pin": 26, "relay1ActiveLow": true,
+//       "relay2Enabled": false, "relay2Pin": 25, "relay2ActiveLow": true,
 //       "apSsid": "FloodRelay-E874",
 //       "apPassword": "AguaFuera2026"
 //     },
@@ -26,10 +28,13 @@
 
 #include "flood_params.h"
 
-constexpr uint32_t FLOOD_CONFIG_SCHEMA_VERSION = 2;
-// v1 tenia "settleSec" configurable. Se sigue aceptando (se ignora) para que
-// una copia de seguridad de la version anterior no rompa.
+constexpr uint32_t FLOOD_CONFIG_SCHEMA_VERSION = 3;
+// v1: "settleSec" configurable (se acepta y se IGNORA: el asentamiento es fijo).
+// v2: sin "settleSec" y sin los campos de rele.
+// Las dos se siguen aceptando para que una copia de seguridad antigua no rompa;
+// lo que el archivo no trae (reles) se deja como esta en el equipo.
 constexpr uint32_t FLOOD_CONFIG_LEGACY_SCHEMA_VERSION = 1;
+constexpr uint32_t FLOOD_CONFIG_V2_SCHEMA_VERSION = 2;
 constexpr size_t FLOOD_CONFIG_FIELD_NAME = 24;
 constexpr size_t FLOOD_CONFIG_ERROR_TEXT = 160;
 
@@ -84,6 +89,8 @@ bool floodConfigFromJson(const char* json, size_t length, FloodConfigDoc& doc,
                          FloodConfigError& err);
 
 // Un campo que cambia al aplicar un documento (para el resumen previo).
+// El valor numerico deja la contraseña y la calibracion en 6 y 7 porque la
+// pagina web los usa tal cual; los reles van detras.
 enum class FloodConfigField : uint8_t {
   WetOnMv = 0,
   DryOffMv,
@@ -92,7 +99,9 @@ enum class FloodConfigField : uint8_t {
   MaxOnSec,
   MaxCycles,
   ApPassword,
-  Calibration
+  Calibration,
+  Relay1,
+  Relay2
 };
 
 struct FloodConfigChange {

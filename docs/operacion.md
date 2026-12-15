@@ -84,6 +84,27 @@ La franja entre los dos es la **banda de histéresis** (mínimo 100 mV): evita q
 bomba tartamudee cuando la lectura queda en un valor intermedio. Los valores de
 fábrica salen de la calibración real de esta sonda (seca 2259 mV, empapada 142 mV).
 
+### Relés
+
+El módulo HL-52S tiene dos canales (`IN1` e `IN2`). Aquí eliges **cuántos** usas,
+**en qué pin** y con qué **polaridad**:
+
+- **Relé 1**: habilitado, `GPIO26`, activo a nivel bajo (los valores de fábrica,
+  que son el montaje de una sola bomba).
+- **Relé 2**: deshabilitado, `GPIO25`, activo a nivel bajo.
+
+Los dos relés siguen **la misma decisión de control**: hay una sola sonda, así
+que son dos bombas (o dos contactos) en paralelo, no dos circuitos
+independientes. Las órdenes de forzar actúan sobre todos los habilitados, y el
+estado de cada uno se ve en la tarjeta de estado (`cerrado` / `abierto` /
+`deshabilitado`).
+
+Un relé deshabilitado deja su pin **como entrada**, sin forzar nivel. Los pines
+permitidos son 4, 5, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32 y 33;
+quedan fuera el flash (6–11), los de sólo entrada (34–39, donde está la sonda),
+los de arranque y el LED (0, 2, 12, 15) y el puerto serie (1, 3). Los dos relés
+no pueden compartir pin.
+
 ### Tiempos y límites
 
 | Parámetro | Por defecto | Qué hace exactamente |

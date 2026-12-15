@@ -49,6 +49,20 @@ void appendParamsJson(String& body, const FloodParams& params, bool includePassw
   body += static_cast<unsigned long>(params.maxOnMs / 1000UL);
   body += F(",\"maxCycles\":");
   body += static_cast<unsigned>(params.maxCycles);
+  for (uint8_t slot = 0; slot < FLOOD_RELAY_SLOTS; ++slot) {
+    body += F(",\"relay");
+    body += static_cast<unsigned>(slot + 1);
+    body += F("Enabled\":");
+    body += params.relayEnabled[slot] ? F("true") : F("false");
+    body += F(",\"relay");
+    body += static_cast<unsigned>(slot + 1);
+    body += F("Pin\":");
+    body += static_cast<unsigned>(params.relayPin[slot]);
+    body += F(",\"relay");
+    body += static_cast<unsigned>(slot + 1);
+    body += F("ActiveLow\":");
+    body += params.relayActiveLow[slot] ? F("true") : F("false");
+  }
   if (includePassword) {
     body += F(",\"apPassword\":\"");
     body += jsonEscaped(params.apPassword);
@@ -108,7 +122,7 @@ void handleStatus() {
   floodPumpSummary(st, pumpSummary, sizeof(pumpSummary));
 
   String body;
-  body.reserve(1500);
+  body.reserve(1800);
   // Deteccion de la sonda: lo que mide ahora, independiente de la bomba.
   body += F("{\"detection\":\"");
   body += floodDetectionText(st.detection);
@@ -169,7 +183,25 @@ void handleStatus() {
   body += jsonEscaped(snapshot.ip);
   body += F("\",\"fw\":\"");
   body += F(FLOOD_FW_VERSION);
-  body += F("\",\"config\":");
+  // Estado de cada rele. Los habilitados siguen la decision de la bomba; el
+  // deshabilitado se publica igual para que la pagina pueda decirlo.
+  body += F("\",\"relays\":[");
+  for (uint8_t slot = 0; slot < FLOOD_RELAY_SLOTS; ++slot) {
+    if (slot > 0) body += ',';
+    body += F("{\"index\":");
+    body += static_cast<unsigned>(slot + 1);
+    body += F(",\"enabled\":");
+    body += snapshot.params.relayEnabled[slot] ? F("true") : F("false");
+    body += F(",\"pin\":");
+    body += static_cast<unsigned>(snapshot.params.relayPin[slot]);
+    body += F(",\"activeLow\":");
+    body += snapshot.params.relayActiveLow[slot] ? F("true") : F("false");
+    body += F(",\"on\":");
+    body += (snapshot.params.relayEnabled[slot] && st.pumpOn) ? F("true") : F("false");
+    body += '}';
+  }
+  body += F("]");
+  body += F(",\"config\":");
   appendParamsJson(body, snapshot.params, true);
   body += F(",\"defaults\":");
   appendParamsJson(body, floodFactoryParams(), false);
@@ -245,8 +277,8 @@ void handleConfigPut() {
   const bool passwordChanged =
       strcmp(current.params.apPassword, incoming.params.apPassword) != 0;
 
-  FloodConfigChange changes[9];
-  const size_t changeCount = floodConfigDiff(current, incoming, changes, 9);
+  FloodConfigChange changes[12];
+  const size_t changeCount = floodConfigDiff(current, incoming, changes, 12);
 
   const bool legacySettle = incoming.legacySettleIgnored;
 
@@ -256,7 +288,7 @@ void handleConfigPut() {
     json += F(",\"legacySettle\":");
     json += legacySettle ? F("true") : F("false");
     json += F(",\"changes\":[");
-    for (size_t i = 0; i < changeCount && i < 9; ++i) {
+    for (size_t i = 0; i < changeCount && i < 12; ++i) {
       if (i > 0) json += ',';
       json += F("{\"kind\":");
       json += static_cast<int>(changes[i].field);

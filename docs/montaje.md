@@ -25,12 +25,14 @@ en [materiales.md](materiales.md). Lo que va de 230 V, en
    pio run -t upload -t monitor
    ```
 
-   Tienes que ver el log de arranque, con `rele: GPIO26 (activo a LOW)` y
-   `sonda: GPIO34 (ADC1)`.
+   Tienes que ver el log de arranque, con `reles: 1) GPIO26 activo a LOW | 2)
+   GPIO25 deshabilitado` y `sonda: GPIO34 (ADC1)`.
 
 ## Fase 1 — Relé y sonda
 
 4. **Relé**: `VCC` → **VIN**, `GND` → `GND`, `IN1` → **GPIO26**.
+   - El segundo canal (`IN2`) es opcional: si lo usas, va a **GPIO25** por
+     defecto y hay que habilitarlo en la sección **Relés** de la página.
    - `VIN` es el de **5 V**, arriba a la izquierda junto a `GND`. No lo confundas
      con `VN`, que es una entrada analógica (GPIO39).
    - Con el equipo alimentado, el LED del módulo de relé debe estar **apagado**

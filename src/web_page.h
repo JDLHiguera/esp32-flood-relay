@@ -50,8 +50,9 @@ label.modified input{border-color:var(--warn)}
 .tag{display:none;margin-left:6px;padding:1px 7px;border-radius:8px;background:var(--warn);color:#2a1c00;font-size:11px;font-weight:700;vertical-align:middle}
 label.modified .tag{display:inline}
 .def{display:block;margin-top:4px;font-size:11.5px;color:var(--dim);font-style:normal}
-input,textarea{width:100%;padding:11px 12px;font:inherit;font-size:16px;color:var(--ink);background:#0d2229;
+input,select,textarea{width:100%;padding:11px 12px;font:inherit;font-size:16px;color:var(--ink);background:#0d2229;
 border:1px solid var(--line);border-radius:10px}
+select{-webkit-appearance:none;appearance:none}
 textarea{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
 input:disabled{color:var(--dim)}
 input:focus,textarea:focus{outline:none;border-color:var(--accent)}
@@ -70,6 +71,9 @@ button.ghost{background:transparent;border:1px solid var(--line);color:var(--dim
 .hint{color:var(--dim);font-size:12.5px;margin:8px 0 0}
 .warn{background:#5a3a10;color:#ffd9a1;border-radius:10px;padding:10px 12px;font-size:13.5px;margin:0 0 12px;display:none}
 .warn.show{display:block}
+#dirtyBar{align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px}
+#dirtyBar.show{display:flex}
+#dirtyBar button{width:auto;padding:8px 12px;background:#7a5410;color:#ffe6bd;font-size:13px}
 hr{border:0;border-top:1px solid var(--line);margin:16px 0}
 #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#1d3a45;
 border:1px solid var(--line);color:var(--ink);padding:12px 16px;border-radius:12px;font-size:14px;
@@ -108,6 +112,8 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
       <div><span>Encendido desde hace</span><b id="uptime">—</b></div>
       <div><span>Último evento</span><b id="reason">—</b></div>
       <div><span>Móviles conectados</span><b id="clients">—</b></div>
+      <div><span>Relé 1</span><b id="relay1State">—</b></div>
+      <div><span>Relé 2</span><b id="relay2State">—</b></div>
     </div>
   </section>
 
@@ -121,6 +127,7 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
     </div>
     <p class="hint" id="modeHint">Automático: manda la sonda. Los forzados son para probar y
     <b>caducan solos a los 10 minutos</b>, volviendo a Automático.</p>
+    <p class="hint">Las tres órdenes actúan sobre <b>todos los relés habilitados</b> a la vez.</p>
   </section>
 
   <section class="card">
@@ -175,6 +182,74 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
   </section>
 
   <section class="card">
+    <h2>Relés</h2>
+    <p class="hint" style="margin-top:0">El módulo HL-52S tiene dos canales (IN1 e IN2). Los dos
+    relés siguen la <b>misma decisión de control</b>: hay una sola sonda, así que son dos bombas o
+    dos contactos en paralelo, no dos circuitos independientes. El relé deshabilitado deja su pin
+    como entrada y no se toca.</p>
+    <div class="row">
+      <label class="check"><input type="checkbox" id="relay1Enabled"> Relé 1 habilitado</label>
+      <label class="check"><input type="checkbox" id="relay2Enabled"> Relé 2 habilitado</label>
+    </div>
+    <div class="row">
+      <label><span>Relé 1: pin</span>
+        <select id="relay1Pin">
+              <option value="4">GPIO4</option>
+              <option value="5">GPIO5</option>
+              <option value="13">GPIO13</option>
+              <option value="14">GPIO14</option>
+              <option value="16">GPIO16</option>
+              <option value="17">GPIO17</option>
+              <option value="18">GPIO18</option>
+              <option value="19">GPIO19</option>
+              <option value="21">GPIO21</option>
+              <option value="22">GPIO22</option>
+              <option value="23">GPIO23</option>
+              <option value="25">GPIO25</option>
+              <option value="26">GPIO26</option>
+              <option value="27">GPIO27</option>
+              <option value="32">GPIO32</option>
+              <option value="33">GPIO33</option>
+        </select></label>
+      <label><span>Relé 1: polaridad</span>
+        <select id="relay1ActiveLow">
+              <option value="1">Activo a nivel bajo (HL-52S)</option>
+              <option value="0">Activo a nivel alto</option>
+        </select></label>
+    </div>
+    <div class="row">
+      <label><span>Relé 2: pin</span>
+        <select id="relay2Pin">
+              <option value="4">GPIO4</option>
+              <option value="5">GPIO5</option>
+              <option value="13">GPIO13</option>
+              <option value="14">GPIO14</option>
+              <option value="16">GPIO16</option>
+              <option value="17">GPIO17</option>
+              <option value="18">GPIO18</option>
+              <option value="19">GPIO19</option>
+              <option value="21">GPIO21</option>
+              <option value="22">GPIO22</option>
+              <option value="23">GPIO23</option>
+              <option value="25">GPIO25</option>
+              <option value="26">GPIO26</option>
+              <option value="27">GPIO27</option>
+              <option value="32">GPIO32</option>
+              <option value="33">GPIO33</option>
+        </select></label>
+      <label><span>Relé 2: polaridad</span>
+        <select id="relay2ActiveLow">
+              <option value="1">Activo a nivel bajo (HL-52S)</option>
+              <option value="0">Activo a nivel alto</option>
+        </select></label>
+    </div>
+    <p class="hint">Pines permitidos: 4, 5, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32 y
+    33. Quedan fuera los del flash (6–11), los de sólo entrada —donde está la sonda— (34–39), los de
+    arranque y el LED (0, 2, 12, 15) y el puerto serie (1, 3). Los dos relés no pueden compartir pin.
+    Si el módulo es de otro tipo, cambia la polaridad antes de guardar.</p>
+  </section>
+
+  <section class="card">
     <h2>Red WiFi del equipo</h2>
     <label><span>Nombre de la red</span><input type="text" id="ssid" disabled></label>
     <label id="lblApPassword"><span>Contraseña (8–63 caracteres)<b class="tag">modificado</b></span>
@@ -186,6 +261,8 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
     también la imprime).</p>
   </section>
 
+  <div class="warn" id="dirtyBar">Hay cambios sin guardar.
+    <button id="discardBtn">Descartar cambios</button></div>
   <button class="primary" id="save">Guardar cambios</button>
 
   <section class="card" style="margin-top:14px">
@@ -209,7 +286,7 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
     <label><span>Importar: elige un archivo o pega el JSON</span>
       <input type="file" id="fileInput" accept=".json,application/json"></label>
     <textarea id="importText" rows="6" spellcheck="false"
-      placeholder='{ "schemaVersion": 1, "params": { "wetOnMv": 777, ... } }'></textarea>
+      placeholder='{ "schemaVersion": 3, "params": { "wetOnMv": 777, ... } }'></textarea>
     <button class="ghost" id="importBtn">Revisar y aplicar importación</button>
     <p class="hint">Se valida <b>todo</b> antes de aplicar nada: si un campo no cuadra, no se
     cambia ni uno. Antes de aplicar verás el resumen de lo que cambia.</p>
@@ -228,12 +305,18 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
 (function(){
   var $ = function(id){ return document.getElementById(id); };
   var NUM_FIELDS = ['wetOnMv','dryOffMv','minOnSec','minOffSec','maxOnSec','maxCycles'];
-  var REQUIRED_IDS = NUM_FIELDS.concat(['apPassword','detection','detectionMv','pumpState','pumpReason',
+  var RELAY_SLOTS = [1, 2];
+  var RELAY_FIELDS = [];
+  RELAY_SLOTS.forEach(function(n){
+    RELAY_FIELDS.push('relay' + n + 'Enabled', 'relay' + n + 'Pin', 'relay' + n + 'ActiveLow');
+  });
+  var EDITABLE = NUM_FIELDS.concat(['apPassword'], RELAY_FIELDS);
+  var REQUIRED_IDS = EDITABLE.concat(['detection','detectionMv','pumpState','pumpReason',
     'internalState','internalReason','metricSonda','metricBomba','pump','run','maxon','retry','cycles',
-    'total','uptime','reason','clients','calMv','calDryValue','calWetValue','calState','warn',
-    'offlineWarn','btnAuto','btnOn','btnOff','modeHint','ssid','ssidHead','fwHead','save',
-    'resetThresholds','resetTimes','exportBtn','fileInput','importText','importBtn','factoryBtn',
-    'excluirClave','toast']);
+    'total','uptime','reason','clients','relay1State','relay2State','calMv','calDryValue','calWetValue',
+    'calState','warn','offlineWarn','dirtyBar','discardBtn','btnAuto','btnOn','btnOff','modeHint',
+    'ssid','ssidHead','fwHead','save','resetThresholds','resetTimes','exportBtn','fileInput',
+    'importText','importBtn','factoryBtn','excluirClave','toast']);
   var dirty = false, timer = null, status = null, online = false;
 
   function fmt(sec){
@@ -254,6 +337,8 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
   function unitOf(id){ return id.indexOf('Mv') > 0 ? ' mV' : (id === 'maxCycles' ? '' : ' s'); }
   function cap(id){ return id.charAt(0).toUpperCase() + id.slice(1); }
 
+  // Marcas de "modificado": solo LEEN los inputs, nunca escriben su valor, por
+  // eso es lo unico de la configuracion que se puede refrescar en cada sondeo.
   function updateMarkers(){
     if (!status) return;
     var defaults = status.defaults;
@@ -266,8 +351,10 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
     });
   }
 
-  // Rellena los inputs con la configuracion del servidor. Siempre lo PRIMERO:
-  // si algo cosmetico fallara despues, los campos ya tienen su valor.
+  // Rellena los campos de configuracion desde el servidor. Se llama SOLO al
+  // cargar la pagina, tras guardar, tras importar y tras restaurar de fabrica:
+  // NUNCA desde el sondeo periodico, que pisaba lo que el usuario escribia
+  // (el campo parecia volver al valor anterior a cada tecla).
   function applyConfigToInputs(cfg){
     if (!cfg) return;
     NUM_FIELDS.forEach(function(id){
@@ -276,7 +363,20 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
     if (typeof cfg.apPassword === 'string' && document.activeElement !== $('apPassword')) {
       $('apPassword').value = cfg.apPassword;
     }
+    RELAY_SLOTS.forEach(function(n){
+      var enabled = $('relay' + n + 'Enabled');
+      if (enabled) enabled.checked = cfg['relay' + n + 'Enabled'] === true;
+      if (typeof cfg['relay' + n + 'Pin'] === 'number') {
+        $('relay' + n + 'Pin').value = String(cfg['relay' + n + 'Pin']);
+      }
+      $('relay' + n + 'ActiveLow').value = cfg['relay' + n + 'ActiveLow'] === false ? '0' : '1';
+    });
     updateMarkers();
+  }
+
+  function setDirty(value){
+    dirty = value;
+    $('dirtyBar').className = 'warn' + (value ? ' show' : '');
   }
 
   function setOnline(nowOnline, message){
@@ -284,14 +384,18 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
     var banner = $('offlineWarn');
     banner.textContent = nowOnline ? '' : (message || 'No se pudo leer la configuración del equipo: los campos NO están actualizados y el guardado está bloqueado hasta que vuelva la conexión.');
     banner.className = 'warn' + (nowOnline ? '' : ' show');
-    ['save','resetThresholds','resetTimes','importBtn','exportBtn'].forEach(function(id){
+    ['save','resetThresholds','resetTimes','importBtn','exportBtn','discardBtn'].forEach(function(id){
       $(id).disabled = !nowOnline;
     });
   }
 
-  function render(d){
+  // fill=true cuando los datos vienen de una accion explicita (carga, guardar,
+  // importar, fabrica): solo entonces se tocan los inputs de configuracion.
+  function render(d, fill){
     status = d;
-    applyConfigToInputs(d.config);
+    if (fill) {
+      applyConfigToInputs(d.config);
+    }
     updateStatusView(d);
     setOnline(true);
   }
@@ -314,6 +418,19 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
     $('calDryValue').textContent = d.dryCaptureMv ? d.dryCaptureMv + ' mV' : '—';
     $('calWetValue').textContent = d.wetCaptureMv ? d.wetCaptureMv + ' mV' : '—';
     $('calState').textContent = d.calibrated ? '(calibrado en sitio)' : '(valores de fábrica)';
+
+    // Estado de cada relé: los habilitados siguen a la bomba.
+    var relays = d.relays || [];
+    RELAY_SLOTS.forEach(function(n){
+      var relay = relays[n - 1];
+      var cell = $('relay' + n + 'State');
+      if (!relay) { cell.textContent = '—'; return; }
+      if (!relay.enabled) {
+        cell.textContent = 'deshabilitado (GPIO' + relay.pin + ')';
+      } else {
+        cell.textContent = 'GPIO' + relay.pin + ' · ' + (relay.on ? 'cerrado' : 'abierto');
+      }
+    });
 
     // Dos cosas independientes: lo que mide la sonda y lo que hace la bomba.
     $('detection').textContent = d.detection;
@@ -352,16 +469,19 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
     });
   }
 
+  // Recarga desde el servidor y REPUEBLA los campos: solo tras una accion del
+  // usuario que cambia la configuracion.
   function refreshNow(){
-    return fetchStatus().then(render).catch(function(){
+    return fetchStatus().then(function(d){ render(d, true); }).catch(function(){
       setOnline(false);
       return null;
     });
   }
 
+  // Sondeo periodico: solo telemetria. No toca ningun input de configuracion.
   function poll(){
     fetchStatus()
-      .then(render)
+      .then(function(d){ render(d, false); })
       .catch(function(){
         setOnline(false);
         $('detection').textContent = 'SIN DATOS';
@@ -372,22 +492,36 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
       .then(function(){ setTimeout(poll, 1000); });
   }
 
-  NUM_FIELDS.concat(['apPassword']).forEach(function(id){
-    $(id).addEventListener('input', function(){
-      dirty = true;
-      updateMarkers();
-    });
+  EDITABLE.forEach(function(id){
+    var el = $(id);
+    var mark = function(){ setDirty(true); updateMarkers(); };
+    el.addEventListener('input', mark);
+    el.addEventListener('change', mark);
   });
 
+  $('discardBtn').onclick = function(){
+    if (!status) return;
+    applyConfigToInputs(status.config);
+    setDirty(false);
+    toast('Cambios descartados: los campos vuelven a lo guardado en el equipo');
+  };
+
+  // Los valores se envian tal cual estan escritos: no se recortan ni se
+  // corrigen mientras se escribe. El servidor valida y rechaza lo que no vale.
   function currentDoc(overrides){
     var params = {};
     NUM_FIELDS.forEach(function(id){ params[id] = parseInt($(id).value, 10); });
     params.apPassword = $('apPassword').value;
+    RELAY_SLOTS.forEach(function(n){
+      params['relay' + n + 'Enabled'] = $('relay' + n + 'Enabled').checked;
+      params['relay' + n + 'Pin'] = parseInt($('relay' + n + 'Pin').value, 10);
+      params['relay' + n + 'ActiveLow'] = $('relay' + n + 'ActiveLow').value !== '0';
+    });
     if (overrides) {
       Object.keys(overrides).forEach(function(k){ params[k] = overrides[k]; });
     }
     return {
-      schemaVersion: 1,
+      schemaVersion: 3,
       device: status ? status.device : '',
       firmware: status ? status.fw : '',
       params: params
@@ -404,8 +538,9 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
 
   function summary(changes){
     return changes.map(function(c){
-      if (c.kind === 7) return '• ' + c.label + ': cambia (el WiFi se reinicia)';
-      if (c.kind === 8) return '• ' + c.label + ': capturas nuevas';
+      if (c.kind === 6) return '• ' + c.label + ': cambia (el WiFi se reinicia)';
+      if (c.kind === 7) return '• ' + c.label + ': capturas nuevas';
+      if (c.kind === 8 || c.kind === 9) return '• ' + c.label + ': cambia su configuración';
       var unit = c.unit ? ' ' + c.unit : '';
       return '• ' + c.label + ': ' + c.from + unit + ' → ' + c.to + unit;
     }).join('\n');
@@ -421,7 +556,7 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
       if (!window.confirm(text)) return;
       return putDoc(doc, false).then(function(res){
         if (!res.ok) { toast(res.error || 'No se pudo aplicar', true); return; }
-        dirty = false;
+        setDirty(false);
         // Se repuebla desde el servidor, no desde lo que creemos haber enviado.
         return refreshNow().then(function(){
           toast(res.passwordChanged
@@ -491,8 +626,9 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
   $('capDryBtn').onclick = function(){ post('/api/calibrate?point=dry', 'Captura SECO solicitada'); };
   $('capWetBtn').onclick = function(){ post('/api/calibrate?point=wet', 'Captura MOJADO solicitada'); };
   $('factoryBtn').onclick = function(){
-    if (!window.confirm('¿Restaurar valores de fábrica? Se borran la calibración y los umbrales/tiempos configurados. La contraseña del WiFi no cambia.')) return;
+    if (!window.confirm('¿Restaurar valores de fábrica? Se borran la calibración y los umbrales/tiempos configurados (los relés vuelven a GPIO26 y GPIO25). La contraseña del WiFi no cambia.')) return;
     post('/api/factory', 'Valores de fábrica restaurados');
+    setTimeout(function(){ refreshNow(); }, 1500);
   };
 
   function post(url, okMessage){
@@ -510,6 +646,7 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
     setOnline(false, 'Leyendo la configuración del equipo…');
   }
 
+  refreshNow();
   poll();
 })();
 </script>

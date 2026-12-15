@@ -19,7 +19,14 @@ constexpr const char* kKeyMaxCycles = "maxCycles";
 constexpr const char* kKeyPassword = "apPass";
 constexpr const char* kKeyDryMv = "dryMv";
 constexpr const char* kKeyWetMv = "wetMv";
-constexpr uint32_t kConfigVersion = 3;
+// Reles: una clave por slot y ajuste (relEn1, relPin1, relLow1, ...). Si no
+// existen (equipo con firmware anterior) quedan los valores de fabrica, que es
+// justo la migracion que se busca: rele 1 en GPIO26 activo a nivel bajo y el
+// segundo deshabilitado.
+constexpr const char* kKeyRelayEnabled[FLOOD_RELAY_SLOTS] = {"relEn1", "relEn2"};
+constexpr const char* kKeyRelayPin[FLOOD_RELAY_SLOTS] = {"relPin1", "relPin2"};
+constexpr const char* kKeyRelayActiveLow[FLOOD_RELAY_SLOTS] = {"relLow1", "relLow2"};
+constexpr uint32_t kConfigVersion = 4;
 
 }  // namespace
 
@@ -43,6 +50,13 @@ StoredConfig storeLoad() {
   p.minOffMs = prefs.getUInt(kKeyMinOff, p.minOffMs);
   p.maxOnMs = prefs.getUInt(kKeyMaxOn, p.maxOnMs);
   p.maxCycles = static_cast<uint16_t>(prefs.getUShort(kKeyMaxCycles, p.maxCycles));
+  for (uint8_t slot = 0; slot < FLOOD_RELAY_SLOTS; ++slot) {
+    p.relayEnabled[slot] =
+        prefs.getBool(kKeyRelayEnabled[slot], p.relayEnabled[slot]);
+    p.relayPin[slot] = static_cast<uint8_t>(prefs.getUChar(kKeyRelayPin[slot], p.relayPin[slot]));
+    p.relayActiveLow[slot] =
+        prefs.getBool(kKeyRelayActiveLow[slot], p.relayActiveLow[slot]);
+  }
   // isKey() antes de getString(): NVS registra un [E] si la clave no existe.
   if (prefs.isKey(kKeyPassword)) {
     const String pass = prefs.getString(kKeyPassword, "");
@@ -82,6 +96,11 @@ bool storeSaveParams(const FloodParams& params) {
   ok = ok && prefs.putUInt(kKeyMinOff, params.minOffMs) == sizeof(uint32_t);
   ok = ok && prefs.putUInt(kKeyMaxOn, params.maxOnMs) == sizeof(uint32_t);
   ok = ok && prefs.putUShort(kKeyMaxCycles, params.maxCycles) == sizeof(uint16_t);
+  for (uint8_t slot = 0; slot < FLOOD_RELAY_SLOTS; ++slot) {
+    ok = ok && prefs.putBool(kKeyRelayEnabled[slot], params.relayEnabled[slot]) == 1;
+    ok = ok && prefs.putUChar(kKeyRelayPin[slot], params.relayPin[slot]) == sizeof(uint8_t);
+    ok = ok && prefs.putBool(kKeyRelayActiveLow[slot], params.relayActiveLow[slot]) == 1;
+  }
   ok = ok && prefs.putString(kKeyPassword, params.apPassword) > 0;
   ok = ok && prefs.putUInt(kVer, kConfigVersion) == sizeof(uint32_t);
   prefs.end();

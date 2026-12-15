@@ -45,9 +45,55 @@ size_t g_cmdLen = 0;
 
 // --------------------------------------------------------------- utilidades
 
-int relayLevel(bool on) {
-  if (FLOOD_RELAY_ACTIVE_LOW != 0) return on ? LOW : HIGH;
+// Parametros vivos: el lazo los necesita para saber que reles gobierna.
+FloodParams g_params = floodFactoryParams();
+// Configuracion leida de NVS al arrancar (se lee una sola vez).
+StoredConfig g_stored;
+
+int relayLevel(bool on, bool activeLow) {
+  if (activeLow) return on ? LOW : HIGH;
   return on ? HIGH : LOW;
+}
+
+// Estado de reposo de un rele (bobina sin excitar). Se escribe en las primeras
+// instrucciones de setup(), antes de arrancar WiFi, serie o el ADC.
+void setRelayRest(uint8_t slot) {
+  digitalWrite(g_params.relayPin[slot], relayLevel(false, g_params.relayActiveLow[slot]));
+}
+
+// Los dos reles habilitados siguen SIEMPRE la misma decision de control: hay una
+// sola sonda, de modo que son dos bombas (o dos contactos) en paralelo.
+void applyRelays(bool on) {
+  for (uint8_t slot = 0; slot < FLOOD_RELAY_SLOTS; ++slot) {
+    if (!g_params.relayEnabled[slot]) continue;
+    digitalWrite(g_params.relayPin[slot], relayLevel(on, g_params.relayActiveLow[slot]));
+  }
+}
+
+// Deja un rele listo para gobernar (salida) o lo suelta como entrada si esta
+// deshabilitado, para no pelear con nada que hubiera en ese pin.
+void configureRelayPins() {
+  for (uint8_t slot = 0; slot < FLOOD_RELAY_SLOTS; ++slot) {
+    const uint8_t pin = g_params.relayPin[slot];
+    if (!g_params.relayEnabled[slot]) {
+      pinMode(pin, INPUT);
+      continue;
+    }
+    pinMode(pin, OUTPUT);
+    setRelayRest(slot);
+  }
+}
+
+void printRelays(const FloodParams& params) {
+  Serial.print(F("reles: "));
+  for (uint8_t slot = 0; slot < FLOOD_RELAY_SLOTS; ++slot) {
+    if (slot > 0) Serial.print(F(" | "));
+    Serial.printf("%u) GPIO%u %s", static_cast<unsigned>(slot + 1),
+                  static_cast<unsigned>(params.relayPin[slot]),
+                  params.relayEnabled[slot] ? (params.relayActiveLow[slot] ? "activo a LOW" : "activo a HIGH")
+                                            : "deshabilitado");
+  }
+  Serial.println();
 }
 
 uint32_t readMoistureMv() {
@@ -130,6 +176,7 @@ void printConfig() {
                 static_cast<unsigned long>(params.minOffMs / 1000),
                 static_cast<unsigned long>(params.maxOnMs / 1000),
                 static_cast<unsigned long>(kSettleMs / 1000));
+  printRelays(params);
   Serial.printf("limite de ciclos: %u (0 = sin limite) | forzado caduca a los %lu s\n",
                 static_cast<unsigned>(params.maxCycles),
                 static_cast<unsigned long>(FLOOD_FORCE_TIMEOUT_MS / 1000));
@@ -427,10 +474,13 @@ void setupWatchdog() {
 }  // namespace
 
 void setup() {
-  // (1) El rele queda en reposo ANTES de cualquier otra instruccion.
-  //     HL-52S es activo a nivel bajo: HIGH = bobina sin excitar.
-  pinMode(FLOOD_PIN_RELAY, OUTPUT);
-  digitalWrite(FLOOD_PIN_RELAY, relayLevel(false));
+  // (1) Los reles quedan en reposo ANTES de cualquier otra cosa. Para saber en
+  //     que pin esta cada uno hay que leer la configuracion (NVS, milisegundos),
+  //     y por eso es lo unico que va antes: HL-52S es activo a nivel bajo, asi
+  //     que la bobina solo se excita cuando se le pide explicitamente.
+  g_stored = storeLoad();
+  g_params = g_stored.params;
+  configureRelayPins();
 
 #if FLOOD_ENABLE_STATUS_LED
   pinMode(FLOOD_PIN_STATUS_LED, OUTPUT);
@@ -441,14 +491,12 @@ void setup() {
   Serial.begin(FLOOD_SERIAL_BAUD);
   Serial.println();
   Serial.println(F("=== ESP32 flood relay: detector de inundacion ==="));
-  Serial.printf("rele: GPIO%u (activo a %s) | sonda: GPIO%u (ADC1)\n",
-                static_cast<unsigned>(FLOOD_PIN_RELAY),
-                FLOOD_RELAY_ACTIVE_LOW != 0 ? "LOW" : "HIGH",
-                static_cast<unsigned>(FLOOD_PIN_MOISTURE));
+  Serial.printf("sonda: GPIO%u (ADC1)\n", static_cast<unsigned>(FLOOD_PIN_MOISTURE));
 
   appInit();
 
-  const StoredConfig stored = storeLoad();
+  const StoredConfig& stored = g_stored;
+  g_params = stored.params;
   g_settings = floodSettingsFromParams(stored.params);
   g_controller.setSettings(g_settings);
   if (appLock()) {
@@ -484,7 +532,7 @@ void setup() {
   g_bootMs = millis();
   g_nextSampleMs = g_bootMs + FLOOD_STARTUP_GRACE_MS;
   g_nextLogMs = g_bootMs + FLOOD_LOG_PERIOD_MS;
-  Serial.println(F("[arranque] rele en reposo, bomba apagada"));
+  Serial.println(F("[arranque] reles en reposo, bomba apagada"));
 }
 
 void loop() {
@@ -502,8 +550,21 @@ void loop() {
     appUnlock();
   }
   if (paramsChanged) {
+    const FloodParams previous = g_params;
+    g_params = incoming;
     g_settings = floodSettingsFromParams(incoming);
     g_controller.setSettings(g_settings);
+    // Si el usuario movio un rele de pin o de polaridad, los pines se
+    // reconfiguran y se reaplica la decision vigente sin esperar al ADC.
+    if (memcmp(previous.relayEnabled, g_params.relayEnabled, sizeof(g_params.relayEnabled)) != 0 ||
+        memcmp(previous.relayPin, g_params.relayPin, sizeof(g_params.relayPin)) != 0 ||
+        memcmp(previous.relayActiveLow, g_params.relayActiveLow,
+               sizeof(g_params.relayActiveLow)) != 0) {
+      configureRelayPins();
+      applyRelays(g_controller.status().pumpOn);
+      Serial.println(F("[reles] configuracion aplicada"));
+      printRelays(g_params);
+    }
   }
   if (command != FloodCommandKind::None) {
     handleCommand(command);
@@ -516,7 +577,7 @@ void loop() {
     g_controller.update(now, g_lastMv);
 
     const FloodStatus& st = g_controller.status();
-    digitalWrite(FLOOD_PIN_RELAY, relayLevel(st.pumpOn));
+    applyRelays(st.pumpOn);
 
     if (st.reason != g_lastLoggedReason) {
       g_lastLoggedReason = st.reason;

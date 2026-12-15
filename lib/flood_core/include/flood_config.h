@@ -15,8 +15,28 @@
 
 // Rele HL-52S (modulo optoacoplado, ACTIVO A NIVEL BAJO):
 // LOW = bobina excitada = contactos COM-NO cerrados = bomba en marcha.
-#define FLOOD_PIN_RELAY 26
-#define FLOOD_RELAY_ACTIVE_LOW 1
+//
+// El HL-52S tiene DOS canales (IN1 e IN2). El equipo puede gobernar dos reles a
+// la vez, siempre con la MISMA decision de control: hay una sola sonda, de modo
+// que son dos bombas o dos contactos en paralelo, no dos circuitos
+// independientes. Cuantos se usan y en que pin se elige desde la pagina web;
+// los valores de fabrica reproducen el montaje de una sola bomba.
+constexpr uint8_t FLOOD_RELAY_SLOTS = 2;
+constexpr uint8_t FLOOD_RELAY_DEFAULT_PIN[FLOOD_RELAY_SLOTS] = {26, 25};
+constexpr bool FLOOD_RELAY_DEFAULT_ENABLED[FLOOD_RELAY_SLOTS] = {true, false};
+constexpr bool FLOOD_RELAY_DEFAULT_ACTIVE_LOW[FLOOD_RELAY_SLOTS] = {true, true};
+
+// Pines que se pueden asignar a un rele. La lista es corta a proposito:
+//   6-11      -> flash SPI, ni tocar
+//   34-39     -> solo entrada (y ahi esta la sonda, GPIO34)
+//   0/2/12/15 -> strapping y LED de estado
+//   1/3       -> UART del puerto serie
+// Si algun dia hace falta otro, se anade aqui y en los desplegables de la
+// pagina web (web_page.h).
+constexpr uint8_t FLOOD_RELAY_ALLOWED_PINS[] = {4,  5,  13, 14, 16, 17, 18, 19,
+                                                21, 22, 23, 25, 26, 27, 32, 33};
+constexpr size_t FLOOD_RELAY_ALLOWED_PIN_COUNT =
+    sizeof(FLOOD_RELAY_ALLOWED_PINS) / sizeof(FLOOD_RELAY_ALLOWED_PINS[0]);
 
 // Sonda DFRobot capacitiva de humedad, salida ANALOGICA.
 // GPIO34 = ADC1_CH6, solo entrada, sin pull-up. NUNCA usar ADC2 (GPIO0-15,
@@ -32,7 +52,7 @@
 
 // Version del firmware: va en el documento de configuracion exportado y en el
 // log de arranque, para saber que hay grabado en cada equipo.
-#define FLOOD_FW_VERSION "1.1.0"
+#define FLOOD_FW_VERSION "1.1.1"
 
 // Puerto serie de consola y calibracion.
 constexpr uint32_t FLOOD_SERIAL_BAUD = 115200;
