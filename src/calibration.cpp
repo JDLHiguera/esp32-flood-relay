@@ -18,8 +18,11 @@ FloodCalibration calibrationLoad() {
   cal.dryMv = FLOOD_NOMINAL_DRY_MV;
   cal.wetMv = FLOOD_NOMINAL_WET_MV;
 
+  // Lectura con el namespace abierto en modo lectura-escritura a proposito: en
+  // modo solo-lectura, si el namespace todavia no existe (primer arranque), el
+  // core registra un [E] nvs_open failed: NOT_FOUND en el log de arranque.
   Preferences prefs;
-  if (!prefs.begin(kNvsNamespace, true)) {
+  if (!prefs.begin(kNvsNamespace, false)) {
     return cal;
   }
   const uint32_t dry = prefs.getUInt(kKeyDryMv, 0);
