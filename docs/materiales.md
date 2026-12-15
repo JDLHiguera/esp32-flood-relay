@@ -64,3 +64,5 @@ Si lo montas tú, la resistencia y el condensador van **en serie**, y el conjunt
 - Conexiones exactas: [esquemas/conexiones.md](esquemas/conexiones.md)
 - Esquema dibujado: [esquemas/cableado.svg](esquemas/cableado.svg)
 - Orden de montaje: [montaje.md](montaje.md)
+- Manuales: [de usuario](manual/manual-usuario.pdf) (uso diario) y
+  [técnico](manual/manual-tecnico.pdf) (instalación y cableado)

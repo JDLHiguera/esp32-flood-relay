@@ -33,6 +33,13 @@ hace E/S.
 - **Uso de la interfaz web**: [docs/operacion.md](docs/operacion.md)
 - **Materiales** (lo que hay y lo que falta): [docs/materiales.md](docs/materiales.md)
 - **Fotos** del equipo y del montaje: [docs/fotos/](docs/fotos/README.md)
+- **Manuales en PDF**, para imprimir o leer sin pantalla:
+  - [Manual de usuario](docs/manual/manual-usuario.pdf) (8 páginas) — para quien sólo quiere ponerlo
+    en marcha, usarlo desde el móvil y configurarlo. Sin electrónica.
+    Versión web: [manual-usuario.html](docs/manual/manual-usuario.html)
+  - [Manual técnico](docs/manual/manual-tecnico.pdf) (21 páginas) — instalación, cableado, 230 V,
+    montaje y detalles de la sonda y los relés.
+    Versión web: [manual-tecnico.html](docs/manual/manual-tecnico.html)
 
 ---
 

@@ -122,3 +122,8 @@ relé le da o le quita los 230 V. Para que eso funcione:
 
 Cuando esté montado, el repaso está en la
 [lista de verificación de montaje](montaje.md#lista-de-verificación-antes-de-enchufar-230-v).
+
+Para quien sólo va a usar el equipo, lo imprescindible de este documento está resumido en
+la última página del [Manual de usuario](manual/manual-usuario.pdf): no abrir la caja, no
+tocar los cables y a quién llamar. Todo lo demás de 230 V sigue aquí, en el
+[Manual técnico](manual/manual-tecnico.pdf) y en este archivo.

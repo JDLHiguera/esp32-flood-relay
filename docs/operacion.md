@@ -3,6 +3,10 @@
 Todo se hace desde el móvil, sin instalar nada y sin Internet: el equipo levanta
 su propia red WiFi y sirve una página con el estado y los ajustes.
 
+Este documento es la referencia completa, campo por campo. Si buscas la versión corta y en
+lenguaje llano, es el [Manual de usuario](manual/manual-usuario.pdf) (PDF, 8 páginas);
+la versión técnica, completa, es el [Manual técnico](manual/manual-tecnico.pdf).
+
 ## Entrar
 
 | Dato | Valor |
@@ -102,7 +106,7 @@ estado de cada uno se ve en la tarjeta de estado (`cerrado` / `abierto` /
 Con el relé 2 habilitado, los dos canales conmutan **a la vez**: sirven para una
 segunda bomba en paralelo o un segundo contacto del mismo circuito, y su lado de
 230 V necesita **fusible y snubber propios** (ver
-[seguridad](../seguridad.md#el-segundo-canal-del-relé)).
+[seguridad](seguridad.md#el-segundo-canal-del-relé)).
 
 Un relé deshabilitado deja su pin **como entrada**, sin forzar nivel. En la
 página los pines se nombran con la serigrafía de la placa (D26) y entre paréntesis

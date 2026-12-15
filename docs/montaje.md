@@ -4,6 +4,10 @@ Montar el equipo en orden, de la mesa a la caja y de la caja a la red. Cada fase
 se prueba **antes** de pasar a la siguiente; cambiar de fase con algo sin
 verificar es cómo se acaba con un relé soldado o un taladro que arranca solo.
 
+Si quien va a usar el equipo no quiere entrar en la electrónica, el día a día está en el
+[Manual de usuario](manual/manual-usuario.pdf) (PDF, 8 páginas); esta guía y el
+[Manual técnico](manual/manual-tecnico.pdf) son para quien lo monta.
+
 Las conexiones exactas están en la [tabla de conexiones](esquemas/conexiones.md)
 y en el [esquema de cableado](esquemas/cableado.svg). Lo que falta por comprar,
 en [materiales.md](materiales.md). Lo que va de 230 V, en
