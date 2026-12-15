@@ -12,9 +12,9 @@ flowchart LR
   end
 
   subgraph BT["Baja tensión · 3,3 V y 5 V"]
-    ADC["ADC1 del ESP32<br/>GPIO34 · 0,14 V mojado / 2,26 V seco"]
+    ADC["ADC1 del ESP32<br/>D34 (GPIO34) · 0,14 V mojado / 2,26 V seco"]
     CTRL["Máquina de estados<br/>histéresis, mínimos, tandas, ciclos"]
-    RELEC["Bobina del módulo de relé<br/>HL-52S · GPIO26 · activo a nivel bajo"]
+    RELEC["Bobinas del HL-52S<br/>D26 (canal 1) · D25 (canal 2, opcional)<br/>activo a nivel bajo"]
     FUENTE["Alimentación<br/>USB → VIN 5 V → regulador 3,3 V"]
     ADC -->|"µV a mV, 10 lecturas/s"| CTRL
     CTRL -->|"LOW = bobina excitada"| RELEC

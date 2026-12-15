@@ -59,7 +59,7 @@ alimentación (y puede dañar el pin).
 ### Aviso: ADC1 sí, ADC2 no
 
 En el ESP32 el **ADC2 deja de funcionar cuando el WiFi está activo**, y ahora
-el WiFi está siempre activo. Por eso la sonda va en **GPIO34**, que pertenece a
+el WiFi está siempre activo. Por eso la sonda va en **D34** (GPIO34), que pertenece a
 **ADC1**. Otros pines válidos de ADC1 en esta placa: GPIO32, GPIO33, GPIO35,
 GPIO36, GPIO39. GPIO34/35/36/39 son **solo entrada**, sin pull-ups internos.
 

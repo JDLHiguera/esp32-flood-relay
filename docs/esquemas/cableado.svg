@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1560" width="1000" height="1560" role="img" font-family="-apple-system, 'Helvetica Neue', Arial, sans-serif">
   <title>Cableado del detector de inundación: ESP32, relé HL-52S, sonda DFRobot y circuito de 230 V</title>
-  <desc>Esquema de conexión con dos zonas separadas: baja tensión (3,3 V y 5 V) y red de 230 V. La placa se dibuja con el conector USB-C a la izquierda, como en la foto del equipo. Incluye leyenda de colores y las protecciones pendientes de instalar.</desc>
+  <desc>Esquema de conexión con dos zonas separadas: baja tensión (3,3 V y 5 V) y red de 230 V. La placa se dibuja con el conector USB-C a la izquierda, como en la foto del equipo. Incluye el segundo canal del relé (opcional, en discontinua), la leyenda de colores y las protecciones pendientes de instalar.</desc>
 
   <rect x="0" y="0" width="1000" height="1560" fill="#ffffff"/>
 
@@ -20,9 +20,11 @@
   <text x="56" y="268" font-size="14" fill="#8d6e63">optoacoplado · bobina 5 V</text>
   <text x="56" y="292" font-size="14" fill="#b71c1c">contactos: 230 V</text>
 
+  <rect x="288" y="272" width="12" height="16" rx="2" fill="#e65100" opacity="0.85"/>
   <rect x="288" y="302" width="12" height="16" rx="2" fill="#37474f"/>
   <rect x="288" y="332" width="12" height="16" rx="2" fill="#37474f"/>
   <rect x="288" y="362" width="12" height="16" rx="2" fill="#37474f"/>
+  <text x="282" y="285" font-size="16" font-weight="bold" fill="#e65100" text-anchor="end">IN2</text>
   <text x="282" y="315" font-size="16" font-weight="bold" fill="#263238" text-anchor="end">IN1</text>
   <text x="282" y="345" font-size="16" font-weight="bold" fill="#263238" text-anchor="end">GND</text>
   <text x="282" y="375" font-size="16" font-weight="bold" fill="#263238" text-anchor="end">VCC</text>
@@ -44,18 +46,26 @@
   <!-- Pines usados de la fila superior (la del VIN, junto al USB) -->
   <rect x="359" y="374" width="12" height="12" rx="2" fill="#37474f"/>
   <rect x="393" y="374" width="12" height="12" rx="2" fill="#37474f"/>
+  <rect x="610" y="374" width="12" height="12" rx="2" fill="#e65100" opacity="0.85"/>
   <rect x="565" y="374" width="12" height="12" rx="2" fill="#37474f"/>
   <rect x="736" y="374" width="12" height="12" rx="2" fill="#37474f"/>
   <text x="370" y="396" font-size="14" font-weight="bold" fill="#263238" transform="rotate(90 370 396)">VIN</text>
   <text x="404" y="396" font-size="14" font-weight="bold" fill="#263238" transform="rotate(90 404 396)">GND</text>
-  <text x="576" y="396" font-size="14" font-weight="bold" fill="#263238" transform="rotate(90 576 396)">GPIO26</text>
-  <text x="747" y="396" font-size="14" font-weight="bold" fill="#263238" transform="rotate(90 747 396)">GPIO34</text>
+  <text x="621" y="396" font-size="14" font-weight="bold" fill="#e65100" transform="rotate(90 621 396)">D25</text>
+  <text x="576" y="396" font-size="14" font-weight="bold" fill="#263238" transform="rotate(90 576 396)">D26</text>
+  <text x="747" y="396" font-size="14" font-weight="bold" fill="#263238" transform="rotate(90 747 396)">D34</text>
 
   <!-- Pines usados de la fila inferior (la del 3V3) -->
   <rect x="359" y="594" width="12" height="12" rx="2" fill="#37474f"/>
   <rect x="393" y="594" width="12" height="12" rx="2" fill="#37474f"/>
   <text x="370" y="586" font-size="14" font-weight="bold" fill="#263238" transform="rotate(-90 370 586)">3V3</text>
   <text x="404" y="586" font-size="14" font-weight="bold" fill="#263238" transform="rotate(-90 404 586)">GND</text>
+
+  <!-- ============ Segundo canal (opcional): IN2 -> D25, en discontinua ============ -->
+  <g fill="none" stroke="#e65100" stroke-width="4.5" stroke-dasharray="13 9" stroke-linecap="round">
+    <path d="M300 280 H610 V372"/>
+  </g>
+  <text x="318" y="266" font-size="13.5" font-weight="bold" fill="#e65100">2.º canal (opcional): IN2 → D25 · deshabilitado de fábrica</text>
 
   <!-- ===================== Cables relé → placa ===================== -->
   <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="6">
@@ -102,7 +112,7 @@
   <text x="424" y="1035" font-size="13.5" fill="#37474f">Negro: GND</text>
   <text x="424" y="1059" font-size="13.5" fill="#37474f">Amarillo: señal</text>
   <text x="604" y="1011" font-size="13.5" fill="#37474f">Azul: 5 V (VIN)</text>
-  <text x="604" y="1035" font-size="13.5" fill="#37474f">Discontinua: falta</text>
+  <text x="604" y="1035" font-size="13" fill="#37474f">Discontinua: opcional</text>
   <text x="604" y="1059" font-size="13.5" fill="#37474f">Gruesa: 230 V</text>
 
   <!-- ===================== Frontera ===================== -->
@@ -115,6 +125,13 @@
   <rect x="16" y="1110" width="968" height="435" rx="18" fill="#fdecea" stroke="#b71c1c" stroke-width="4"/>
   <text x="330" y="1142" font-size="21" font-weight="bold" fill="#7f1d1d">ZONA DE RED 230 V ~ · 50 Hz</text>
   <text x="960" y="1142" font-size="17" font-weight="bold" fill="#b71c1c" text-anchor="end">¡PELIGRO!</text>
+
+  <!-- Nota: segundo canal en la zona de red -->
+  <rect x="330" y="1162" width="400" height="104" rx="10" fill="#ffffff" stroke="#e65100" stroke-width="3" stroke-dasharray="10 7"/>
+  <text x="346" y="1190" font-size="15.5" font-weight="bold" fill="#e65100">Si usas el 2.º canal para otra carga</text>
+  <text x="346" y="1212" font-size="13.5" fill="#5d4037">Los contactos COM/NO del canal 2 son independientes.</text>
+  <text x="346" y="1232" font-size="13.5" fill="#5d4037">Otra carga de 230 V necesita su propio fusible y</text>
+  <text x="346" y="1252" font-size="13.5" fill="#5d4037">su propio snubber, como el canal 1.</text>
 
   <!-- Snubber -->
   <rect x="185" y="1162" width="90" height="46" rx="6" fill="#fffdf5" stroke="#b26a00" stroke-width="3" stroke-dasharray="8 6"/>

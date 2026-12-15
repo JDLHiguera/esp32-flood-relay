@@ -383,8 +383,9 @@ table.roomy th,table.roomy td{padding:1.8mm 2.1mm}
     <div>
       <h3 style="margin-top:0">Fusible de 5 A, en la fase</h3>
       <p>Va entre el enchufe y <span class="mono">COM</span>. Cortar el neutro no protege de nada. Si
-      salta al arrancar, no lo cambies por uno mayor sin mirar antes el consumo real del taladro:
-      quizá el problema es otro.</p>
+      salta al arrancar, no lo cambies por uno mayor sin mirar antes el consumo real del taladro: quizá
+      el problema es otro. Y si el <b>relé 2</b> conmuta otra carga de 230 V, lleva <b>su propio
+      fusible</b>, dimensionado a esa carga.</p>
       <h3>Snubber: por qué</h3>
       <p>Un taladro es un motor con escobillas. Al cortar la corriente, la bobina devuelve un pico de
       tensión que abre un arco entre los contactos del relé; ese arco es lo que con el tiempo deja el
@@ -532,12 +533,11 @@ table.roomy th,table.roomy td{padding:1.8mm 2.1mm}
   <div style="display:flex;align-items:baseline;justify-content:space-between;gap:6mm;
        border-bottom:1.2pt solid var(--accent);padding-bottom:1.6mm;margin-bottom:1.5mm">
     <h1 style="font-size:13.5pt;margin:0;color:var(--accent);letter-spacing:-.2pt">3.3 El esquema completo</h1>
-    <span class="small" style="text-align:right">Verde: baja tensión · Rojo: 230 V · en el dibujo, los pines
-    llevan su número de GPIO</span>
+    <span class="small" style="text-align:right">Verde: baja tensión · Rojo: 230 V · el 2.º canal, en discontinua</span>
   </div>
   <div class="fig-schema"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1560" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" role="img" font-family="-apple-system, 'Helvetica Neue', Arial, sans-serif">
   <title>Cableado del detector de inundación: ESP32, relé HL-52S, sonda DFRobot y circuito de 230 V</title>
-  <desc>Esquema de conexión con dos zonas separadas: baja tensión (3,3 V y 5 V) y red de 230 V. La placa se dibuja con el conector USB-C a la izquierda, como en la foto del equipo. Incluye leyenda de colores y las protecciones pendientes de instalar.</desc>
+  <desc>Esquema de conexión con dos zonas separadas: baja tensión (3,3 V y 5 V) y red de 230 V. La placa se dibuja con el conector USB-C a la izquierda, como en la foto del equipo. Incluye el segundo canal del relé (opcional, en discontinua), la leyenda de colores y las protecciones pendientes de instalar.</desc>
 
   <rect x="0" y="0" width="1000" height="1560" fill="#ffffff"/>
 
@@ -557,9 +557,11 @@ table.roomy th,table.roomy td{padding:1.8mm 2.1mm}
   <text x="56" y="268" font-size="14" fill="#8d6e63">optoacoplado · bobina 5 V</text>
   <text x="56" y="292" font-size="14" fill="#b71c1c">contactos: 230 V</text>
 
+  <rect x="288" y="272" width="12" height="16" rx="2" fill="#e65100" opacity="0.85"/>
   <rect x="288" y="302" width="12" height="16" rx="2" fill="#37474f"/>
   <rect x="288" y="332" width="12" height="16" rx="2" fill="#37474f"/>
   <rect x="288" y="362" width="12" height="16" rx="2" fill="#37474f"/>
+  <text x="282" y="285" font-size="16" font-weight="bold" fill="#e65100" text-anchor="end">IN2</text>
   <text x="282" y="315" font-size="16" font-weight="bold" fill="#263238" text-anchor="end">IN1</text>
   <text x="282" y="345" font-size="16" font-weight="bold" fill="#263238" text-anchor="end">GND</text>
   <text x="282" y="375" font-size="16" font-weight="bold" fill="#263238" text-anchor="end">VCC</text>
@@ -581,18 +583,26 @@ table.roomy th,table.roomy td{padding:1.8mm 2.1mm}
   <!-- Pines usados de la fila superior (la del VIN, junto al USB) -->
   <rect x="359" y="374" width="12" height="12" rx="2" fill="#37474f"/>
   <rect x="393" y="374" width="12" height="12" rx="2" fill="#37474f"/>
+  <rect x="610" y="374" width="12" height="12" rx="2" fill="#e65100" opacity="0.85"/>
   <rect x="565" y="374" width="12" height="12" rx="2" fill="#37474f"/>
   <rect x="736" y="374" width="12" height="12" rx="2" fill="#37474f"/>
   <text x="370" y="396" font-size="14" font-weight="bold" fill="#263238" transform="rotate(90 370 396)">VIN</text>
   <text x="404" y="396" font-size="14" font-weight="bold" fill="#263238" transform="rotate(90 404 396)">GND</text>
-  <text x="576" y="396" font-size="14" font-weight="bold" fill="#263238" transform="rotate(90 576 396)">GPIO26</text>
-  <text x="747" y="396" font-size="14" font-weight="bold" fill="#263238" transform="rotate(90 747 396)">GPIO34</text>
+  <text x="621" y="396" font-size="14" font-weight="bold" fill="#e65100" transform="rotate(90 621 396)">D25</text>
+  <text x="576" y="396" font-size="14" font-weight="bold" fill="#263238" transform="rotate(90 576 396)">D26</text>
+  <text x="747" y="396" font-size="14" font-weight="bold" fill="#263238" transform="rotate(90 747 396)">D34</text>
 
   <!-- Pines usados de la fila inferior (la del 3V3) -->
   <rect x="359" y="594" width="12" height="12" rx="2" fill="#37474f"/>
   <rect x="393" y="594" width="12" height="12" rx="2" fill="#37474f"/>
   <text x="370" y="586" font-size="14" font-weight="bold" fill="#263238" transform="rotate(-90 370 586)">3V3</text>
   <text x="404" y="586" font-size="14" font-weight="bold" fill="#263238" transform="rotate(-90 404 586)">GND</text>
+
+  <!-- ============ Segundo canal (opcional): IN2 -> D25, en discontinua ============ -->
+  <g fill="none" stroke="#e65100" stroke-width="4.5" stroke-dasharray="13 9" stroke-linecap="round">
+    <path d="M300 280 H610 V372"/>
+  </g>
+  <text x="318" y="266" font-size="13.5" font-weight="bold" fill="#e65100">2.º canal (opcional): IN2 → D25 · deshabilitado de fábrica</text>
 
   <!-- ===================== Cables relé → placa ===================== -->
   <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="6">
@@ -639,7 +649,7 @@ table.roomy th,table.roomy td{padding:1.8mm 2.1mm}
   <text x="424" y="1035" font-size="13.5" fill="#37474f">Negro: GND</text>
   <text x="424" y="1059" font-size="13.5" fill="#37474f">Amarillo: señal</text>
   <text x="604" y="1011" font-size="13.5" fill="#37474f">Azul: 5 V (VIN)</text>
-  <text x="604" y="1035" font-size="13.5" fill="#37474f">Discontinua: falta</text>
+  <text x="604" y="1035" font-size="13" fill="#37474f">Discontinua: opcional</text>
   <text x="604" y="1059" font-size="13.5" fill="#37474f">Gruesa: 230 V</text>
 
   <!-- ===================== Frontera ===================== -->
@@ -652,6 +662,13 @@ table.roomy th,table.roomy td{padding:1.8mm 2.1mm}
   <rect x="16" y="1110" width="968" height="435" rx="18" fill="#fdecea" stroke="#b71c1c" stroke-width="4"/>
   <text x="330" y="1142" font-size="21" font-weight="bold" fill="#7f1d1d">ZONA DE RED 230 V ~ · 50 Hz</text>
   <text x="960" y="1142" font-size="17" font-weight="bold" fill="#b71c1c" text-anchor="end">¡PELIGRO!</text>
+
+  <!-- Nota: segundo canal en la zona de red -->
+  <rect x="330" y="1162" width="400" height="104" rx="10" fill="#ffffff" stroke="#e65100" stroke-width="3" stroke-dasharray="10 7"/>
+  <text x="346" y="1190" font-size="15.5" font-weight="bold" fill="#e65100">Si usas el 2.º canal para otra carga</text>
+  <text x="346" y="1212" font-size="13.5" fill="#5d4037">Los contactos COM/NO del canal 2 son independientes.</text>
+  <text x="346" y="1232" font-size="13.5" fill="#5d4037">Otra carga de 230 V necesita su propio fusible y</text>
+  <text x="346" y="1252" font-size="13.5" fill="#5d4037">su propio snubber, como el canal 1.</text>
 
   <!-- Snubber -->
   <rect x="185" y="1162" width="90" height="46" rx="6" fill="#fffdf5" stroke="#b26a00" stroke-width="3" stroke-dasharray="8 6"/>
@@ -1123,18 +1140,25 @@ table.roomy th,table.roomy td{padding:1.8mm 2.1mm}
   <div class="two-col">
     <div>
       <h3 style="margin-top:0">Los dos relés son una sola decisión</h3>
-      <p>Hay <b>una sola sonda</b>, así que no hay dos circuitos independientes: los dos canales hacen
-      exactamente lo mismo a la vez. Sirven para dos bombas en paralelo o para dos contactos del mismo
-      circuito. Los botones de forzado y el estado de la página hablan de todos los relés habilitados a
-      la vez.</p>
+      <p>Con <b>una sola sonda</b> no hay dos circuitos independientes: los dos canales hacen lo mismo a
+      la vez, y los botones de forzado afectan a todos los relés habilitados.</p>
     </div>
     <div>
       <h3 style="margin-top:0">Pines permitidos</h3>
-      <p style="margin-bottom:1mm">Solo se pueden elegir <b>D4, D5, D13, D14, D16, D17, D18, D19, D21, D22, D23, D25, D26, D27, D32 y D33</b>
-      (GPIO4, 5, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32 y 33). Quedan fuera, a propósito, los del flash (6–11), los de solo entrada
-      (34–39, donde está la sonda), los de arranque y el LED (0, 2, 12, 15) y el puerto serie (1, 3). Los
-      dos relés no pueden compartir pin.</p>
+      <p style="margin-bottom:1mm">Solo se pueden elegir <b>D4, D5, D13, D14, D16, D17, D18, D19, D21,
+      D22, D23, D25, D26, D27, D32 y D33</b> (en GPIO, los mismos números sin la D). Quedan fuera a
+      propósito el flash (6–11), los de solo entrada (34–39, donde está la sonda), arranque y LED
+      (0, 2, 12, 15) y el puerto serie (1, 3). Los dos relés no pueden compartir pin.</p>
     </div>
+  </div>
+
+  <div class="box">
+    <div class="box-title">Si añades el segundo canal</div>
+    <p style="margin:0">Marcar <b>Relé 2 habilitado</b> solo tiene sentido si antes has cableado
+    <span class="mono">IN2</span> a <b>D25</b>. A partir de ahí, los dos canales conmutan a la vez: sirve
+    para una <b>segunda bomba en paralelo</b> (o un segundo contacto del mismo circuito), no para un
+    circuito independiente. Y su lado de 230 V necesita <b>su propio fusible en la fase</b> y su
+    <b>propio snubber</b>: el fusible del canal 1 no protege la carga del canal 2.</p>
   </div>
 
   <div class="box danger">
@@ -1147,9 +1171,8 @@ table.roomy th,table.roomy td{padding:1.8mm 2.1mm}
     esperas.</p>
   </div>
 
-  <p class="small">Para verificar que un relé conmuta sin conectar la bomba: enchufa una bombilla o un
-  flexo entre <span class="mono">COM</span> y <span class="mono">NO</span> y usa los botones de forzado.
-  Es la prueba más rápida y no moja nada.</p>
+  <p class="small" style="margin:0">Para comprobar que un relé conmuta sin conectar la bomba: una
+  bombilla entre <span class="mono">COM</span> y <span class="mono">NO</span> y los botones de forzado.</p>
   <div class="pgfoot"><span>Detector de inundación · Manual del usuario · firmware 1.1.1</span><span class="pnum">15</span></div>
 
 </div>
