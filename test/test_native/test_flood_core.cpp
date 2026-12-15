@@ -452,6 +452,42 @@ void test_forced_on_respects_max_on() {
   TEST_ASSERT_EQUAL(asInt(FloodMode::ForceOn), asInt(sim.status().mode));
 }
 
+void test_forced_cut_reports_pump_off_and_no_retry() {
+  // Visto en el log de la placa: tras el corte por MAX_ON en forzado, el estado
+  // decia BOMBA ON con la bomba apagada y anunciaba "reintento en 299 s", que en
+  // forzado no existe.
+  FloodSettings s = testSettings();
+  s.forceTimeoutMs = 600000;
+  Sim sim(s);
+
+  sim.setMode(FloodMode::ForceOn);
+  sim.run(DRY_MV, s.maxOnMs + 200);
+  TEST_ASSERT_FALSE(sim.status().pumpOn);
+  TEST_ASSERT_EQUAL(asInt(FloodState::Idle), asInt(sim.status().state));
+  TEST_ASSERT_EQUAL(asInt(FloodMode::ForceOn), asInt(sim.status().mode));
+  TEST_ASSERT_EQUAL_UINT32(0, sim.status().offRemainingMs);
+  TEST_ASSERT_EQUAL(asInt(FloodBlock::None), asInt(sim.status().blockedBy));
+
+  char summary[160];
+  floodPumpSummary(sim.status(), summary, sizeof(summary));
+  TEST_ASSERT_NULL(std::strstr(summary, "reintento en"));
+  TEST_ASSERT_NOT_NULL(std::strstr(summary, "corte por maximo encendido"));
+
+  // Forzado apagado tampoco promete reintento.
+  Sim sim2(s);
+  sim2.setMode(FloodMode::ForceOff);
+  sim2.run(WET_MV, 1000);
+  TEST_ASSERT_FALSE(sim2.status().pumpOn);
+  floodPumpSummary(sim2.status(), summary, sizeof(summary));
+  TEST_ASSERT_NULL(std::strstr(summary, "reintento en"));
+
+  // De vuelta en automatico la cuenta de descanso vuelve a existir.
+  sim.setMode(FloodMode::Auto);
+  sim.run(DRY_MV, 200);
+  TEST_ASSERT_EQUAL(asInt(FloodMode::Auto), asInt(sim.status().mode));
+  TEST_ASSERT_GREATER_THAN_UINT32(0, sim.status().offRemainingMs);
+}
+
 // ---------------------------------------------------------------------------
 // Lectura invalida (fail-safe)
 // ---------------------------------------------------------------------------
@@ -1456,6 +1492,7 @@ int main(int, char**) {
   RUN_TEST(test_forced_on_starts_pump_and_expires_to_auto);
   RUN_TEST(test_forced_off_keeps_pump_off_even_wet);
   RUN_TEST(test_forced_on_respects_max_on);
+  RUN_TEST(test_forced_cut_reports_pump_off_and_no_retry);
   RUN_TEST(test_invalid_reading_cuts_pump_and_recovers);
   RUN_TEST(test_parameter_validation_ranges);
   RUN_TEST(test_factory_defaults_come_from_measured_captures);

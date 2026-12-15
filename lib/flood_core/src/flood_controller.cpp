@@ -129,7 +129,10 @@ void FloodController::update(uint32_t nowMs, uint32_t moistureMv) {
       startPump(nowMs);
       reason_ = FloodReason::ForcedOn;
     }
-    state_ = FloodState::Pumping;
+    // Tras el corte por MAX_ON la bomba esta parada y no se re-arranca sola: el
+    // estado lo dice tal cual. Antes se publicaba BOMBA ON con la bomba apagada
+    // (visto en el log de la placa).
+    state_ = pumpOn_ ? FloodState::Pumping : FloodState::Idle;
     refreshStatus(nowMs);
     return;
   }
@@ -223,7 +226,9 @@ void FloodController::refreshStatus(uint32_t nowMs) {
     status_.totalPumpMs = pumpAccumMs_;
   }
 
-  if (!pumpOn_ && haveStopped_) {
+  // La cuenta de "reintento en N s" solo tiene sentido en automatico: en los
+  // modos forzados no hay reintento, y anunciarlo era mentir en la pagina.
+  if (!pumpOn_ && haveStopped_ && mode_ == FloodMode::Auto) {
     const uint32_t off = since(nowMs, stopSince_);
     status_.offRemainingMs = (cfg_.minOffMs > off) ? (cfg_.minOffMs - off) : 0;
   } else {
