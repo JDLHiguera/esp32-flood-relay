@@ -20,6 +20,18 @@ La lógica de decisión es una **máquina de estados pura** (sin Arduino, sin
 `millis()`, sin pines) que se compila y se testea en el PC; el firmware solo
 hace E/S.
 
+### Documentación
+
+- **Cableado**: [esquema dibujado](docs/esquemas/cableado.svg) ·
+  [tabla de conexiones](docs/esquemas/conexiones.md) ·
+  [diagrama de bloques](docs/esquemas/bloques.md)
+- **Montaje** paso a paso, con listas de verificación:
+  [docs/montaje.md](docs/montaje.md)
+- **Seguridad** (230 V y agua): [docs/seguridad.md](docs/seguridad.md)
+- **Uso de la interfaz web**: [docs/operacion.md](docs/operacion.md)
+- **Materiales** (lo que hay y lo que falta): [docs/materiales.md](docs/materiales.md)
+- **Fotos** del equipo y del montaje: [docs/fotos/](docs/fotos/README.md)
+
 ---
 
 ## 1. Cableado
