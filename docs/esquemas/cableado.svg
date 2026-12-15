@@ -1,0 +1,165 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1560" width="1000" height="1560" role="img" font-family="-apple-system, 'Helvetica Neue', Arial, sans-serif">
+  <title>Cableado del detector de inundación: ESP32, relé HL-52S, sonda DFRobot y circuito de 230 V</title>
+  <desc>Esquema de conexión con dos zonas separadas: baja tensión (3,3 V y 5 V) y red de 230 V. La placa se dibuja con el conector USB-C a la izquierda, como en la foto del equipo. Incluye leyenda de colores y las protecciones pendientes de instalar.</desc>
+
+  <rect x="0" y="0" width="1000" height="1560" fill="#ffffff"/>
+
+  <!-- ===================== Cabecera ===================== -->
+  <text x="40" y="54" font-size="33" font-weight="bold" fill="#1c2b33">Cómo conectar el detector de inundación</text>
+  <text x="40" y="90" font-size="19" fill="#455a64">ESP32 DevKit HW-394 · relé HL-52S · sonda capacitiva DFRobot</text>
+  <text x="40" y="120" font-size="16" fill="#607d8b">Placa vista como en la foto, con el USB-C a la izquierda. Sólo se rotulan los pines usados.</text>
+
+  <!-- ===================== Zona de baja tensión ===================== -->
+  <rect x="16" y="140" width="968" height="945" rx="18" fill="#f1f9f3" stroke="#2e7d32" stroke-width="4"/>
+  <text x="40" y="170" font-size="23" font-weight="bold" fill="#1b5e20">ZONA DE BAJA TENSIÓN · 3,3 V y 5 V</text>
+  <text x="40" y="194" font-size="15" fill="#33691e">Trabaja aquí con el equipo desenchufado de la red.</text>
+
+  <!-- ===================== Módulo de relé ===================== -->
+  <rect x="40" y="210" width="260" height="290" rx="12" fill="#fff8e1" stroke="#f57f17" stroke-width="4"/>
+  <text x="56" y="244" font-size="18" font-weight="bold" fill="#e65100">Módulo relé HL-52S</text>
+  <text x="56" y="268" font-size="14" fill="#8d6e63">optoacoplado · bobina 5 V</text>
+  <text x="56" y="292" font-size="14" fill="#b71c1c">contactos: 230 V</text>
+
+  <rect x="288" y="302" width="12" height="16" rx="2" fill="#37474f"/>
+  <rect x="288" y="332" width="12" height="16" rx="2" fill="#37474f"/>
+  <rect x="288" y="362" width="12" height="16" rx="2" fill="#37474f"/>
+  <text x="282" y="315" font-size="16" font-weight="bold" fill="#263238" text-anchor="end">IN1</text>
+  <text x="282" y="345" font-size="16" font-weight="bold" fill="#263238" text-anchor="end">GND</text>
+  <text x="282" y="375" font-size="16" font-weight="bold" fill="#263238" text-anchor="end">VCC</text>
+
+  <!-- Bornes de los contactos -->
+  <rect x="62" y="490" width="16" height="12" rx="2" fill="#37474f"/>
+  <rect x="167" y="490" width="16" height="12" rx="2" fill="#37474f"/>
+  <rect x="277" y="490" width="16" height="12" rx="2" fill="#37474f"/>
+  <text x="167" y="530" font-size="15" font-weight="bold" fill="#7f1d1d" text-anchor="end">COM</text>
+  <text x="293" y="530" font-size="15" font-weight="bold" fill="#7f1d1d">NO</text>
+
+  <!-- ===================== Placa ESP32 ===================== -->
+  <rect x="345" y="380" width="520" height="220" rx="12" fill="#eceff1" stroke="#37474f" stroke-width="4"/>
+  <rect x="315" y="455" width="30" height="70" rx="4" fill="#455a64"/>
+  <text x="334" y="490" font-size="12" fill="#ffffff" text-anchor="middle" transform="rotate(-90 334 490)">USB-C</text>
+  <text x="605" y="520" font-size="19" font-weight="bold" fill="#263238" text-anchor="middle">ESP32-WROOM-32D</text>
+  <text x="605" y="542" font-size="14" fill="#546e7a" text-anchor="middle">HW-394 · 30 pines</text>
+
+  <!-- Pines usados de la fila superior (la del VIN, junto al USB) -->
+  <rect x="359" y="374" width="12" height="12" rx="2" fill="#37474f"/>
+  <rect x="393" y="374" width="12" height="12" rx="2" fill="#37474f"/>
+  <rect x="565" y="374" width="12" height="12" rx="2" fill="#37474f"/>
+  <rect x="736" y="374" width="12" height="12" rx="2" fill="#37474f"/>
+  <text x="370" y="396" font-size="14" font-weight="bold" fill="#263238" transform="rotate(90 370 396)">VIN</text>
+  <text x="404" y="396" font-size="14" font-weight="bold" fill="#263238" transform="rotate(90 404 396)">GND</text>
+  <text x="576" y="396" font-size="14" font-weight="bold" fill="#263238" transform="rotate(90 576 396)">GPIO26</text>
+  <text x="747" y="396" font-size="14" font-weight="bold" fill="#263238" transform="rotate(90 747 396)">GPIO34</text>
+
+  <!-- Pines usados de la fila inferior (la del 3V3) -->
+  <rect x="359" y="594" width="12" height="12" rx="2" fill="#37474f"/>
+  <rect x="393" y="594" width="12" height="12" rx="2" fill="#37474f"/>
+  <text x="370" y="586" font-size="14" font-weight="bold" fill="#263238" transform="rotate(-90 370 586)">3V3</text>
+  <text x="404" y="586" font-size="14" font-weight="bold" fill="#263238" transform="rotate(-90 404 586)">GND</text>
+
+  <!-- ===================== Cables relé → placa ===================== -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="6">
+    <path d="M300 310 H571 V372" stroke="#e0a000"/>
+    <path d="M300 340 H399 V372" stroke="#1a1a1a"/>
+    <path d="M300 370 H365 V372" stroke="#1565c0"/>
+  </g>
+
+  <!-- ===================== Cables placa → sonda ===================== -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="6">
+    <path d="M742 380 V330 H960 V740 H880" stroke="#e0a000"/>
+    <path d="M365 600 V680 H840 V742" stroke="#d32f2f"/>
+    <path d="M399 600 V710 H820 V742" stroke="#1a1a1a"/>
+  </g>
+
+  <!-- ===================== Sonda ===================== -->
+  <rect x="800" y="740" width="80" height="190" rx="8" fill="#8d6e63" stroke="#5d4037" stroke-width="3"/>
+  <path d="M810 930 h60 l-6 40 h-48 z" fill="#6d4c41" stroke="#5d4037" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M814 780 v140 M826 780 v140 M838 780 v140 M850 780 v140 M862 780 v140" stroke="#7a5548" stroke-width="2"/>
+  <text x="840" y="1012" font-size="16" font-weight="bold" fill="#4e342e" text-anchor="middle">Sonda DFRobot</text>
+  <text x="840" y="1034" font-size="15" fill="#6d4c41" text-anchor="middle">capacitiva · 3 hilos</text>
+  <text x="840" y="1054" font-size="15" fill="#6d4c41" text-anchor="middle">salida analógica</text>
+
+  <!-- ===================== Faltan protecciones ===================== -->
+  <rect x="360" y="780" width="400" height="160" rx="10" fill="#fffdf5" stroke="#b26a00" stroke-width="3" stroke-dasharray="10 7"/>
+  <text x="376" y="812" font-size="17" font-weight="bold" fill="#8a5300">FALTAN PROTECCIONES</text>
+  <text x="376" y="844" font-size="15" fill="#5d4037">• pull-up 10 kΩ de IN1 a 3V3</text>
+  <text x="376" y="870" font-size="15" fill="#5d4037">• fusible 5 A en la línea de la bomba</text>
+  <text x="376" y="896" font-size="15" fill="#5d4037">• snubber RC en los contactos</text>
+  <text x="376" y="922" font-size="15" fill="#5d4037">• caja con prensaestopas</text>
+
+  <!-- ===================== Leyenda ===================== -->
+  <rect x="360" y="955" width="400" height="120" rx="12" fill="#ffffff" stroke="#90a4ae" stroke-width="3"/>
+  <text x="376" y="982" font-size="16" font-weight="bold" fill="#263238">Leyenda</text>
+  <g stroke-width="6" fill="none" stroke-linecap="round">
+    <path d="M376 1006 H416" stroke="#d32f2f"/>
+    <path d="M376 1030 H416" stroke="#1a1a1a"/>
+    <path d="M376 1054 H416" stroke="#e0a000"/>
+    <path d="M566 1006 H596" stroke="#1565c0"/>
+    <path d="M566 1030 H596" stroke="#b26a00" stroke-width="4" stroke-dasharray="8 6"/>
+    <path d="M566 1054 H596" stroke="#7b1d1d" stroke-width="8"/>
+  </g>
+  <text x="424" y="1011" font-size="13.5" fill="#37474f">Rojo: 3,3 V (3V3)</text>
+  <text x="424" y="1035" font-size="13.5" fill="#37474f">Negro: GND</text>
+  <text x="424" y="1059" font-size="13.5" fill="#37474f">Amarillo: señal</text>
+  <text x="604" y="1011" font-size="13.5" fill="#37474f">Azul: 5 V (VIN)</text>
+  <text x="604" y="1035" font-size="13.5" fill="#37474f">Discontinua: falta</text>
+  <text x="604" y="1059" font-size="13.5" fill="#37474f">Gruesa: 230 V</text>
+
+  <!-- ===================== Frontera ===================== -->
+  <line x1="16" y1="1097" x2="360" y2="1097" stroke="#b71c1c" stroke-width="5" stroke-dasharray="14 8"/>
+  <line x1="880" y1="1097" x2="984" y2="1097" stroke="#b71c1c" stroke-width="5" stroke-dasharray="14 8"/>
+  <rect x="356" y="1088" width="528" height="20" fill="#ffffff"/>
+  <text x="620" y="1103" font-size="16" font-weight="bold" fill="#b71c1c" text-anchor="middle">FRONTERA DE TENSIÓN · ningún cable de 3,3 V cruza</text>
+
+  <!-- ===================== Zona de red ===================== -->
+  <rect x="16" y="1110" width="968" height="435" rx="18" fill="#fdecea" stroke="#b71c1c" stroke-width="4"/>
+  <text x="330" y="1142" font-size="21" font-weight="bold" fill="#7f1d1d">ZONA DE RED 230 V ~ · 50 Hz</text>
+  <text x="960" y="1142" font-size="17" font-weight="bold" fill="#b71c1c" text-anchor="end">¡PELIGRO!</text>
+
+  <!-- Snubber -->
+  <rect x="185" y="1162" width="90" height="46" rx="6" fill="#fffdf5" stroke="#b26a00" stroke-width="3" stroke-dasharray="8 6"/>
+  <path d="M198 1185 h10 l4 -8 l6 16 l6 -16 l6 16 l6 -16 l4 8 h8" fill="none" stroke="#8a5300" stroke-width="2.5"/>
+  <path d="M252 1172 v26 M260 1172 v26" fill="none" stroke="#8a5300" stroke-width="2.5"/>
+  <path d="M175 1185 H185" fill="none" stroke="#b26a00" stroke-width="3" stroke-dasharray="8 6"/>
+  <path d="M268 1185 H285" fill="none" stroke="#b26a00" stroke-width="3" stroke-dasharray="8 6"/>
+  <text x="230" y="1232" font-size="14" fill="#8a5300" text-anchor="middle">snubber RC (pendiente)</text>
+
+  <!-- Contactos: NC sin conectar, COM, NO -->
+  <path d="M70 502 V570" fill="none" stroke="#90a4ae" stroke-width="4" stroke-dasharray="8 6"/>
+  <path d="M62 564 l16 12 M78 564 l-16 12" stroke="#90a4ae" stroke-width="4"/>
+  <text x="86" y="540" font-size="14" fill="#546e7a">NC sin</text>
+  <text x="86" y="560" font-size="14" fill="#546e7a">conectar</text>
+
+  <path d="M175 502 V1300" fill="none" stroke="#7b1d1d" stroke-width="8" stroke-linecap="round"/>
+  <path d="M285 502 V1300 H760" fill="none" stroke="#7b1d1d" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Fusible en la línea -->
+  <rect x="147" y="1302" width="56" height="72" rx="10" fill="#fffdf5" stroke="#b26a00" stroke-width="3" stroke-dasharray="8 6"/>
+  <path d="M155 1338 h40" stroke="#8a5300" stroke-width="3"/>
+  <path d="M163 1326 v24 M187 1326 v24" stroke="#8a5300" stroke-width="2.5"/>
+  <text x="136" y="1330" font-size="15" font-weight="bold" fill="#8a5300" text-anchor="end">Fusible 5 A</text>
+  <text x="136" y="1352" font-size="13" fill="#8a5300" text-anchor="end">(pendiente)</text>
+
+  <!-- Enchufe -->
+  <path d="M175 1376 V1450 H150" fill="none" stroke="#7b1d1d" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="40" y="1390" width="110" height="140" rx="10" fill="#ffffff" stroke="#7f1d1d" stroke-width="4"/>
+  <text x="95" y="1430" font-size="16" font-weight="bold" fill="#7f1d1d" text-anchor="middle">230 V ~</text>
+  <text x="95" y="1452" font-size="12" fill="#7f1d1d" text-anchor="middle">enchufe</text>
+  <text x="95" y="1472" font-size="12" fill="#7f1d1d" text-anchor="middle">de la red</text>
+  <text x="162" y="1440" font-size="14" font-weight="bold" fill="#7f1d1d">F</text>
+  <text x="162" y="1492" font-size="14" font-weight="bold" fill="#7f1d1d">N</text>
+
+  <!-- Neutro hacia el taladro -->
+  <path d="M150 1500 H900 V1400" fill="none" stroke="#7b1d1d" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Carga -->
+  <rect x="760" y="1250" width="190" height="150" rx="10" fill="#ffffff" stroke="#455a64" stroke-width="3"/>
+  <text x="855" y="1292" font-size="18" font-weight="bold" fill="#263238" text-anchor="middle">Taladro</text>
+  <text x="855" y="1314" font-size="14" fill="#37474f" text-anchor="middle">+ bomba de agua</text>
+  <text x="855" y="1336" font-size="12" fill="#78909c" text-anchor="middle">carga inductiva</text>
+
+  <!-- Notas de seguridad -->
+  <text x="370" y="1440" font-size="15" fill="#7f1d1d">La caja va a tierra y el circuito</text>
+  <text x="370" y="1462" font-size="15" fill="#7f1d1d">cuelga de un diferencial (RCD).</text>
+  <text x="370" y="1490" font-size="13" fill="#b71c1c">detalle: docs/seguridad.md</text>
+</svg>
