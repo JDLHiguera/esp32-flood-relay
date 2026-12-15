@@ -24,11 +24,11 @@ hace E/S.
 
 ## 1. Cableado
 
-Placa vista con el conector USB abajo (orientación del silkscreen HW-394).
+Placa vista **con el conector USB-C a la izquierda** (la orientación del silkscreen HW-394 y la de `docs/esquemas/cableado.svg`).
 
 | Módulo | Pin del módulo | Pin de la placa | Notas |
 | --- | --- | --- | --- |
-| Relé HL-52S | `VCC` | **VIN** (5 V del USB) | Extremo superior izquierdo, junto a GND |
+| Relé HL-52S | `VCC` | **VIN** (5 V del USB) | Extremo izquierdo de la fila, junto a `GND` |
 | Relé HL-52S | `GND` | `GND` | |
 | Relé HL-52S | `IN1` | `GPIO26` | LOW excita el relé |
 | Sonda DFRobot | Rojo (`VCC`) | `3V3` | **3.3 V**, nunca 5 V |
@@ -39,8 +39,9 @@ Placa vista con el conector USB abajo (orientación del silkscreen HW-394).
 
 En esta placa los pines rotulados **`VN`** y **`VP`** son **GPIO39** y
 **GPIO36**: entradas analógicas del ADC1, **no son alimentación**. El rail de
-5 V es **`VIN`**, arriba a la izquierda junto a `GND`. Conectar el `VCC` del
-relé a `VN` deja el módulo sin alimentación (y puede dañar el pin).
+5 V es **`VIN`**, en el extremo izquierdo de la fila de pines (con el USB-C a la
+izquierda), junto a `GND`. Conectar el `VCC` del relé a `VN` deja el módulo sin
+alimentación (y puede dañar el pin).
 
 ### Aviso: ADC1 sí, ADC2 no
 

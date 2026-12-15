@@ -27,6 +27,7 @@
 #include "flood_hold.h"
 #include "flood_params.h"
 #include "flood_sensor.h"
+#include "flood_text.h"
 
 // La pagina web se compila en el host solo para comprobar que los id del HTML y
 // los que usa el script coinciden (un id que no casa deja los campos vacios en
@@ -1008,6 +1009,76 @@ void test_section_resets_keep_the_rest() {
 }
 
 
+
+// ---------------------------------------------------------------------------
+// Deteccion de la sonda y estado de la bomba son independientes
+// (fallo reportado: la pagina decia SECO con la sonda metida en el agua)
+// ---------------------------------------------------------------------------
+
+void test_detection_is_wet_while_pump_waits_for_min_off() {
+  FloodSettings s = testSettings();
+  Sim sim(s);
+
+  sim.run(WET_MV, 2000);   // arranca
+  TEST_ASSERT_TRUE(sim.status().pumpOn);
+  sim.run(DRY_MV, 2000);   // se seca: para (MIN_ON cumplido)
+  TEST_ASSERT_FALSE(sim.status().pumpOn);
+  TEST_ASSERT_EQUAL(asInt(FloodDetection::Dry), asInt(sim.status().detection));
+
+  // Se vuelve a mojar enseguida: la bomba NO puede arrancar (MIN_OFF), pero la
+  // deteccion tiene que decir MOJADO.
+  sim.step(WET_MV);
+  const FloodStatus& st = sim.status();
+  TEST_ASSERT_EQUAL(asInt(FloodDetection::Wet), asInt(st.detection));
+  TEST_ASSERT_FALSE(st.pumpOn);
+  TEST_ASSERT_EQUAL(asInt(FloodBlock::MinOff), asInt(st.blockedBy));
+  TEST_ASSERT_GREATER_THAN_UINT32(0, st.offRemainingMs);
+
+  char summary[96];
+  floodPumpSummary(st, summary, sizeof(summary));
+  TEST_ASSERT_NOT_NULL(std::strstr(summary, "APAGADA"));
+  TEST_ASSERT_NOT_NULL(std::strstr(summary, "reintento en"));
+  TEST_ASSERT_NOT_NULL(std::strstr(summary, "mojado detectado"));
+}
+
+void test_detection_is_dry_while_pump_still_in_min_on() {
+  FloodSettings s = testSettings();  // MIN_ON 1 s
+  Sim sim(s);
+
+  sim.run(WET_MV, 300);
+  TEST_ASSERT_TRUE(sim.status().pumpOn);
+  sim.step(DRY_MV);  // se seca con MIN_ON vigente
+  const FloodStatus& st = sim.status();
+  TEST_ASSERT_EQUAL(asInt(FloodDetection::Dry), asInt(st.detection));
+  TEST_ASSERT_TRUE(st.pumpOn);
+  TEST_ASSERT_EQUAL(asInt(FloodBlock::None), asInt(st.blockedBy));
+
+  char summary[96];
+  floodPumpSummary(st, summary, sizeof(summary));
+  TEST_ASSERT_NOT_NULL(std::strstr(summary, "ENCENDIDA"));
+}
+
+void test_blocked_by_reports_cycles_and_sensor() {
+  FloodSettings s = testSettings();
+  s.maxCycles = 1;
+  s.minOffMs = 500;
+  s.settleMs = 100;
+  Sim sim(s);
+
+  sim.run(WET_MV, 60000);  // agota el unico ciclo permitido
+  TEST_ASSERT_EQUAL(asInt(FloodBlock::Cycles), asInt(sim.status().blockedBy));
+  TEST_ASSERT_EQUAL(asInt(FloodDetection::Wet), asInt(sim.status().detection));
+
+  // Fallo de sonda: bloqueo por SONDA, deteccion INVALIDA.
+  FloodSettings s2 = testSettings();
+  Sim sim2(s2);
+  sim2.run(WET_MV, 2000);
+  for (int i = 0; i < 5; ++i) sim2.step(4000);
+  TEST_ASSERT_EQUAL(asInt(FloodDetection::Invalid), asInt(sim2.status().detection));
+  TEST_ASSERT_EQUAL(asInt(FloodBlock::Sensor), asInt(sim2.status().blockedBy));
+  TEST_ASSERT_FALSE(sim2.status().pumpOn);
+}
+
 // ---------------------------------------------------------------------------
 // Pagina web: coherencia entre los id del HTML y los que usa el script
 // ---------------------------------------------------------------------------
@@ -1106,6 +1177,9 @@ int main(int, char**) {
   RUN_TEST(test_import_rejected_leaves_config_untouched);
   RUN_TEST(test_config_diff_reports_changes);
   RUN_TEST(test_section_resets_keep_the_rest);
+  RUN_TEST(test_detection_is_wet_while_pump_waits_for_min_off);
+  RUN_TEST(test_detection_is_dry_while_pump_still_in_min_on);
+  RUN_TEST(test_blocked_by_reports_cycles_and_sensor);
   RUN_TEST(test_web_page_ids_match_script);
   return UNITY_END();
 }

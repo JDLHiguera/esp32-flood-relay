@@ -55,6 +55,13 @@ enum class FloodReason : uint8_t {
 // Modo de operacion. El forzado caduca solo tras settings.forceTimeoutMs.
 enum class FloodMode : uint8_t { Auto, ForceOn, ForceOff };
 
+// Lo que dice la sonda AHORA (latch de histeresis sobre la ultima lectura
+// valida). Es independiente de lo que este haciendo la bomba.
+enum class FloodDetection : uint8_t { Dry = 0, Wet = 1, Invalid = 2 };
+
+// Por que la bomba esta apagada, si es que hay algo que la retiene.
+enum class FloodBlock : uint8_t { None = 0, MinOff = 1, Cycles = 2, Sensor = 3 };
+
 struct FloodStatus {
   FloodState state = FloodState::Idle;
   FloodReason reason = FloodReason::BootIdle;
@@ -62,6 +69,8 @@ struct FloodStatus {
   bool pumpOn = false;        // salida: rele excitado
   bool wet = false;           // estado de histeresis (true = mojado)
   bool readingValid = true;   // ultima lectura dentro de rango
+  FloodDetection detection = FloodDetection::Dry;  // SECO/MOJADO/INVALIDA (del latch)
+  FloodBlock blockedBy = FloodBlock::None;         // por que esta apagada
   uint32_t pumpOnMs = 0;      // tiempo de la marcha actual (0 si apagada)
   uint32_t pumpRemainingMs = 0;  // margen hasta MAX_ON (0 si apagada)
   uint32_t offRemainingMs = 0;   // margen hasta poder rearrancar (MIN_OFF)

@@ -158,21 +158,18 @@ void printStatusLine(uint32_t now) {
   params = g_app.config.current();
   appUnlock();
 
-  Serial.printf("[%8lu ms] sonda %4lu mV | mojado<=%lu seco>=%lu | %-14s | %-17s | bomba %s | ",
-                static_cast<unsigned long>(now), static_cast<unsigned long>(g_lastMv),
+  char pumpSummary[96];
+  floodPumpSummary(st, pumpSummary, sizeof(pumpSummary));
+
+  // Dos lineas: lo que mide la sonda y lo que hace la bomba. Nunca se mezclan.
+  Serial.printf("[%8lu ms] sonda  : %-8s %4lu mV  (mojado<=%lu seco>=%lu)\n",
+                static_cast<unsigned long>(now), floodDetectionText(st.detection),
+                static_cast<unsigned long>(g_lastMv),
                 static_cast<unsigned long>(params.wetOnMv),
-                static_cast<unsigned long>(params.dryOffMv), floodStateText(st.state),
-                floodModeText(st.mode), st.pumpOn ? "ON " : "OFF");
-  if (st.pumpOn) {
-    Serial.printf("marcha %lu s, restan %lu s hasta el corte | ciclos %u\n",
-                  static_cast<unsigned long>(st.pumpOnMs / 1000),
-                  static_cast<unsigned long>(st.pumpRemainingMs / 1000),
-                  static_cast<unsigned>(st.cycles));
-  } else {
-    Serial.printf("apagada (min off restante %lu s) | ciclos %u\n",
-                  static_cast<unsigned long>(st.offRemainingMs / 1000),
-                  static_cast<unsigned>(st.cycles));
-  }
+                static_cast<unsigned long>(params.dryOffMv));
+  Serial.printf("              bomba  : %s  [estado %s, ciclos %u, modo %s]\n", pumpSummary,
+                floodStateText(st.state), static_cast<unsigned>(st.cycles),
+                floodModeText(st.mode));
 }
 
 void logTransition(uint32_t now) {

@@ -26,10 +26,17 @@ header p{margin:4px 0 0;color:var(--dim);font-size:13px}
 main{max-width:760px;margin:0 auto;padding:14px 14px 40px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:0 0 14px}
 .card h2{margin:0 0 12px;font-size:15px;font-weight:600;color:#bcd6de;text-transform:uppercase;letter-spacing:.6px}
-.badge{display:inline-block;padding:10px 16px;border-radius:12px;font-size:20px;font-weight:700;background:#23414d}
-.badge.on{background:#0f5132;color:#b8f2d0}
-.badge.lock{background:#5a3a10;color:#ffd9a1}
-.badge.bad{background:#5a1a1a;color:#ffc9c9}
+.dual{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.metric{background:#0d2229;border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-width:0}
+.metric span{display:block;color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.6px}
+.metric b{display:block;font-size:22px;font-weight:700;margin-top:4px;line-height:1.2}
+.metric em{display:block;font-style:normal;color:var(--dim);font-size:12.5px;margin-top:3px}
+.metric.wet b{color:var(--accent)}
+.metric.dry b{color:#b8f2d0}
+.metric.bad b{color:#ffc9c9}
+.metric.on b{color:#b8f2d0}
+.metric.off b{color:var(--warn)}
+.internal{color:var(--dim);font-size:12px;margin:10px 0 0}
 .mv{font-size:34px;font-weight:700;letter-spacing:-.5px}
 .mv small{font-size:15px;font-weight:500;color:var(--dim);margin-left:4px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin-top:14px}
@@ -82,8 +89,15 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
   <div class="warn" id="offlineWarn"></div>
 
   <section class="card">
-    <div class="badge" id="stateBadge">Conectando…</div>
-    <div class="mv" style="margin-top:12px"><span id="mv">—</span><small>mV</small></div>
+    <div class="dual">
+      <div class="metric" id="metricSonda">
+        <span>Sonda</span><b id="detection">—</b><em id="detectionMv">—</em>
+      </div>
+      <div class="metric" id="metricBomba">
+        <span>Bomba</span><b id="pumpState">—</b><em id="pumpReason">—</em>
+      </div>
+    </div>
+    <p class="internal">estado interno: <b id="internalState">—</b> · motivo: <b id="internalReason">—</b></p>
     <div class="grid">
       <div><span>Bomba</span><b id="pump">—</b></div>
       <div><span>Marcha actual</span><b id="run">—</b></div>
@@ -212,7 +226,8 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
 (function(){
   var $ = function(id){ return document.getElementById(id); };
   var NUM_FIELDS = ['wetOnMv','dryOffMv','minOnSec','minOffSec','maxOnSec','settleSec','maxCycles'];
-  var REQUIRED_IDS = NUM_FIELDS.concat(['apPassword','stateBadge','mv','pump','run','maxon','retry','cycles',
+  var REQUIRED_IDS = NUM_FIELDS.concat(['apPassword','detection','detectionMv','pumpState','pumpReason',
+    'internalState','internalReason','metricSonda','metricBomba','pump','run','maxon','retry','cycles',
     'total','uptime','reason','clients','calMv','calDryValue','calWetValue','calState','warn',
     'offlineWarn','btnAuto','btnOn','btnOff','modeHint','ssid','ssidHead','fwHead','save',
     'resetThresholds','resetTimes','exportBtn','fileInput','importText','importBtn','factoryBtn',
@@ -283,27 +298,34 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
     $('ssidHead').textContent = d.device || '—';
     $('fwHead').textContent = d.fw || '—';
     $('ssid').value = d.device || '';
-    $('mv').textContent = d.mv;
+    $('detectionMv').textContent = d.moistureMv + ' mV';
     $('pump').textContent = d.pumpOn ? 'ENCENDIDA' : 'apagada';
     $('run').textContent = d.pumpOn ? fmt(d.runSec) : '—';
     $('maxon').textContent = d.pumpOn ? fmt(d.maxOnRemainingSec) : '—';
-    $('retry').textContent = (d.offRemainingSec > 0) ? fmt(d.offRemainingSec) : '—';
+    $('retry').textContent = (d.retryInSec > 0) ? fmt(d.retryInSec) : '—';
     $('cycles').textContent = d.cycles;
     $('total').textContent = fmt(d.totalPumpSec);
     $('uptime').textContent = fmt(d.uptimeSec);
     $('reason').textContent = d.reason;
     $('clients').textContent = d.apClients;
-    $('calMv').textContent = d.mv + ' mV';
+    $('calMv').textContent = d.moistureMv + ' mV';
     $('calDryValue').textContent = d.dryCaptureMv ? d.dryCaptureMv + ' mV' : '—';
     $('calWetValue').textContent = d.wetCaptureMv ? d.wetCaptureMv + ' mV' : '—';
     $('calState').textContent = d.calibrated ? '(calibrado en sitio)' : '(valores de fábrica)';
 
-    var badge = $('stateBadge'), cls = '';
-    badge.textContent = d.state;
-    if (d.pumpOn) cls = 'on';
-    if (d.stateCode === 3 || d.stateCode === 4) cls = 'lock';
-    if (d.stateCode === 5) cls = 'bad';
-    badge.className = 'badge ' + cls;
+    // Dos cosas independientes: lo que mide la sonda y lo que hace la bomba.
+    $('detection').textContent = d.detection;
+    var sondaCls = 'metric';
+    if (d.detectionCodigo === 1) sondaCls += ' wet';
+    else if (d.detectionCodigo === 2) sondaCls += ' bad';
+    else sondaCls += ' dry';
+    $('metricSonda').className = sondaCls;
+
+    $('pumpState').textContent = d.pumpOn ? 'ENCENDIDA' : 'APAGADA';
+    $('pumpReason').textContent = d.pumpReasonTexto;
+    $('metricBomba').className = 'metric ' + (d.pumpOn ? 'on' : 'off');
+    $('internalState').textContent = d.state;
+    $('internalReason').textContent = d.reason;
 
     var warn = $('warn'), msg = '';
     if (d.stateCode === 5) msg = 'Lectura inválida: la sonda está desconectada o el cable está roto. La bomba queda apagada hasta que la lectura vuelva al rango normal.';
@@ -340,8 +362,10 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
       .then(render)
       .catch(function(){
         setOnline(false);
-        $('stateBadge').textContent = 'Sin conexión';
-        $('stateBadge').className = 'badge bad';
+        $('detection').textContent = 'SIN DATOS';
+        $('pumpState').textContent = 'SIN DATOS';
+        $('metricSonda').className = 'metric bad';
+        $('metricBomba').className = 'metric bad';
       })
       .then(function(){ setTimeout(poll, 1000); });
   }

@@ -230,6 +230,25 @@ void FloodController::refreshStatus(uint32_t nowMs) {
     status_.offRemainingMs = 0;
   }
 
+  // Deteccion: SOLO del latch de histeresis y de si la lectura es valida.
+  // Nunca se deriva del estado de la maquina (era el fallo reportado: la pagina
+  // decia SECO con la sonda en el agua porque estaba en descanso).
+  status_.detection = !readingValid_ ? FloodDetection::Invalid
+                                     : (wet_ ? FloodDetection::Wet : FloodDetection::Dry);
+
+  // Motivo del apagado, si hay algo que retiene la bomba.
+  if (pumpOn_) {
+    status_.blockedBy = FloodBlock::None;
+  } else if (state_ == FloodState::Invalid || state_ == FloodState::FaultLock) {
+    status_.blockedBy = FloodBlock::Sensor;
+  } else if (state_ == FloodState::CycleLock) {
+    status_.blockedBy = FloodBlock::Cycles;
+  } else if (status_.offRemainingMs > 0) {
+    status_.blockedBy = FloodBlock::MinOff;
+  } else {
+    status_.blockedBy = FloodBlock::None;
+  }
+
   if (mode_ != FloodMode::Auto) {
     const uint32_t held = since(nowMs, modeSince_);
     status_.forceRemainingMs =

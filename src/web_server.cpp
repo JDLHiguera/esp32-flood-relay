@@ -106,18 +106,35 @@ void handleStatus() {
   }
   const FloodStatus& st = snapshot.telemetry.status;
 
+  char pumpSummary[96];
+  floodPumpSummary(st, pumpSummary, sizeof(pumpSummary));
+
   String body;
-  body.reserve(1400);
-  body += F("{\"mv\":");
+  body.reserve(1500);
+  // Deteccion de la sonda: lo que mide ahora, independiente de la bomba.
+  body += F("{\"detection\":\"");
+  body += floodDetectionText(st.detection);
+  body += F("\",\"detectionCodigo\":");
+  body += static_cast<int>(st.detection);
+  body += F(",\"moistureMv\":");
   body += static_cast<unsigned long>(snapshot.telemetry.moistureMv);
   body += F(",\"valid\":");
   body += st.readingValid ? F("true") : F("false");
+  // Estado de la bomba con su motivo y por que esta retenida.
+  body += F(",\"pumpOn\":");
+  body += st.pumpOn ? F("true") : F("false");
+  body += F(",\"pumpReasonCodigo\":");
+  body += static_cast<int>(st.reason);
+  body += F(",\"pumpReasonTexto\":\"");
+  body += jsonEscaped(pumpSummary);
+  body += F("\",\"blockedBy\":\"");
+  body += floodBlockText(st.blockedBy);
+  body += F("\",\"retryInSec\":");
+  body += static_cast<unsigned long>(st.offRemainingMs / 1000UL);
   body += F(",\"state\":\"");
   body += floodStateText(st.state);
   body += F("\",\"stateCode\":");
   body += static_cast<int>(st.state);
-  body += F(",\"pumpOn\":");
-  body += st.pumpOn ? F("true") : F("false");
   body += F(",\"mode\":\"");
   body += floodModeText(st.mode);
   body += F("\",\"modeCode\":");
@@ -126,8 +143,6 @@ void handleStatus() {
   body += static_cast<unsigned long>(st.pumpOnMs / 1000);
   body += F(",\"maxOnRemainingSec\":");
   body += static_cast<unsigned long>(st.pumpRemainingMs / 1000);
-  body += F(",\"offRemainingSec\":");
-  body += static_cast<unsigned long>(st.offRemainingMs / 1000);
   body += F(",\"forceRemainingSec\":");
   body += static_cast<unsigned long>(st.forceRemainingMs / 1000);
   body += F(",\"cycles\":");
