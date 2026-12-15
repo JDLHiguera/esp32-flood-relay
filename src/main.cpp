@@ -88,7 +88,8 @@ void printRelays(const FloodParams& params) {
   Serial.print(F("reles: "));
   for (uint8_t slot = 0; slot < FLOOD_RELAY_SLOTS; ++slot) {
     if (slot > 0) Serial.print(F(" | "));
-    Serial.printf("%u) GPIO%u %s", static_cast<unsigned>(slot + 1),
+    Serial.printf("%u) D%u (GPIO%u) %s", static_cast<unsigned>(slot + 1),
+                  static_cast<unsigned>(params.relayPin[slot]),
                   static_cast<unsigned>(params.relayPin[slot]),
                   params.relayEnabled[slot] ? (params.relayActiveLow[slot] ? "activo a LOW" : "activo a HIGH")
                                             : "deshabilitado");
@@ -491,7 +492,8 @@ void setup() {
   Serial.begin(FLOOD_SERIAL_BAUD);
   Serial.println();
   Serial.println(F("=== ESP32 flood relay: detector de inundacion ==="));
-  Serial.printf("sonda: GPIO%u (ADC1)\n", static_cast<unsigned>(FLOOD_PIN_MOISTURE));
+  Serial.printf("sonda: D%u (GPIO%u, ADC1)\n", static_cast<unsigned>(FLOOD_PIN_MOISTURE),
+                static_cast<unsigned>(FLOOD_PIN_MOISTURE));
 
   appInit();
 

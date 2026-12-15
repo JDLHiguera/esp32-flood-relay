@@ -1184,16 +1184,18 @@ void test_relay_pins_are_validated() {
   TEST_ASSERT_FALSE(floodValidateParams(p, err));
   TEST_ASSERT_EQUAL(asInt(FloodParamField::Relay2Pin), asInt(err.field));
 
-  // El pin de la sonda y el del LED tienen mensaje propio.
+  // El pin de la sonda y el del LED tienen mensaje propio, con la serigrafia.
   p = base;
   p.relayPin[0] = FLOOD_PIN_MOISTURE;
   TEST_ASSERT_FALSE(floodValidateParams(p, err));
-  TEST_ASSERT_EQUAL(asInt(FloodParamField::RelayPinReserved), asInt(err.field));
+  TEST_ASSERT_EQUAL(asInt(FloodParamField::RelayPinSensor), asInt(err.field));
+  TEST_ASSERT_NOT_NULL(std::strstr(floodParamErrorMessage(err), "D34"));
 
   p = base;
   p.relayPin[0] = FLOOD_PIN_STATUS_LED;
   TEST_ASSERT_FALSE(floodValidateParams(p, err));
-  TEST_ASSERT_EQUAL(asInt(FloodParamField::RelayPinReserved), asInt(err.field));
+  TEST_ASSERT_EQUAL(asInt(FloodParamField::RelayPinLed), asInt(err.field));
+  TEST_ASSERT_NOT_NULL(std::strstr(floodParamErrorMessage(err), "D2 "));
 
   // Dos reles habilitados no pueden compartir pin.
   p = base;
@@ -1339,6 +1341,39 @@ void test_web_page_poll_never_refills_inputs() {
   }
 }
 
+void test_pin_labels_use_board_silkscreen() {
+  const std::string html(FLOOD_INDEX_HTML);
+
+  // Los desplegables y la telemetria hablan como la placa (D26), no como el
+  // GPIO suelto: el dueño lee D26 en la serigrafia.
+  TEST_ASSERT_NOT_NULL(std::strstr(FLOOD_INDEX_HTML, ">D26 (GPIO26)</option>"));
+  TEST_ASSERT_NOT_NULL(std::strstr(FLOOD_INDEX_HTML, ">D25 (GPIO25)</option>"));
+  TEST_ASSERT_NOT_NULL(std::strstr(FLOOD_INDEX_HTML, ">D33 (GPIO33)</option>"));
+  TEST_ASSERT_NULL(std::strstr(FLOOD_INDEX_HTML, ">GPIO26</option>"));
+  // La tarjeta de estado tambien usa la serigrafia.
+  TEST_ASSERT_NOT_NULL(std::strstr(FLOOD_INDEX_HTML, "'D' + relay.pin + ' · '"));
+  TEST_ASSERT_NOT_NULL(std::strstr(FLOOD_INDEX_HTML, "'deshabilitado (D' + relay.pin + ')'"));
+
+  // Ningun mensaje de validacion deja la nomenclatura tecnica suelta.
+  FloodParams p = floodFactoryParams();
+  FloodParamError err;
+  p.relayPin[0] = FLOOD_PIN_MOISTURE;
+  TEST_ASSERT_FALSE(floodValidateParams(p, err));
+  TEST_ASSERT_NULL(std::strstr(floodParamErrorMessage(err), "GPIO34;"));
+
+  // El error del documento importado tambien nombra D34 y D2.
+  FloodConfigError configError;
+  configError.code = FloodConfigErrorCode::BadRelation;
+  std::snprintf(configError.field, sizeof(configError.field), "params.relayPin");
+  char message[FLOOD_CONFIG_ERROR_TEXT];
+  floodConfigErrorText(configError, message, sizeof(message));
+  TEST_ASSERT_NOT_NULL(std::strstr(message, "D34"));
+  TEST_ASSERT_NOT_NULL(std::strstr(message, "D2)"));
+
+  // La lista ofrecida no tiene ni un pin de mas: los 16 rotulados de la HW-394.
+  TEST_ASSERT_EQUAL_UINT32(16u, static_cast<unsigned>(FLOOD_RELAY_ALLOWED_PIN_COUNT));
+}
+
 // ---------------------------------------------------------------------------
 // Pagina web: coherencia entre los id del HTML y los que usa el script
 // ---------------------------------------------------------------------------
@@ -1448,6 +1483,7 @@ int main(int, char**) {
   RUN_TEST(test_config_json_carries_relays_and_tolerates_old_files);
   RUN_TEST(test_config_diff_reports_relay_changes);
   RUN_TEST(test_web_page_poll_never_refills_inputs);
+  RUN_TEST(test_pin_labels_use_board_silkscreen);
   RUN_TEST(test_web_page_ids_match_script);
   return UNITY_END();
 }

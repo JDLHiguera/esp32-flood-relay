@@ -89,9 +89,9 @@ fábrica salen de la calibración real de esta sonda (seca 2259 mV, empapada 142
 El módulo HL-52S tiene dos canales (`IN1` e `IN2`). Aquí eliges **cuántos** usas,
 **en qué pin** y con qué **polaridad**:
 
-- **Relé 1**: habilitado, `GPIO26`, activo a nivel bajo (los valores de fábrica,
-  que son el montaje de una sola bomba).
-- **Relé 2**: deshabilitado, `GPIO25`, activo a nivel bajo.
+- **Relé 1**: habilitado, `D26` (GPIO26), activo a nivel bajo (los valores de
+  fábrica, que son el montaje de una sola bomba).
+- **Relé 2**: deshabilitado, `D25` (GPIO25), activo a nivel bajo.
 
 Los dos relés siguen **la misma decisión de control**: hay una sola sonda, así
 que son dos bombas (o dos contactos) en paralelo, no dos circuitos
@@ -99,11 +99,12 @@ independientes. Las órdenes de forzar actúan sobre todos los habilitados, y el
 estado de cada uno se ve en la tarjeta de estado (`cerrado` / `abierto` /
 `deshabilitado`).
 
-Un relé deshabilitado deja su pin **como entrada**, sin forzar nivel. Los pines
-permitidos son 4, 5, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32 y 33;
-quedan fuera el flash (6–11), los de sólo entrada (34–39, donde está la sonda),
-los de arranque y el LED (0, 2, 12, 15) y el puerto serie (1, 3). Los dos relés
-no pueden compartir pin.
+Un relé deshabilitado deja su pin **como entrada**, sin forzar nivel. En la
+página los pines se nombran con la serigrafía de la placa (D26) y entre paréntesis
+el GPIO (GPIO26). Permitidos: D4, D5, D13, D14, D16, D17, D18, D19, D21, D22,
+D23, D25, D26, D27, D32 y D33; quedan fuera D6–D11 (flash), D34–D39 (sólo
+entrada, donde está la sonda), D0, D2, D12 y D15 (arranque y LED) y D1/D3
+(puerto serie). Los dos relés no pueden compartir pin.
 
 ### Tiempos y límites
 

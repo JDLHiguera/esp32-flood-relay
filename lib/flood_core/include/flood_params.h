@@ -59,7 +59,8 @@ enum class FloodParamField : uint8_t {
   ApPassword,
   Relay1Pin,      // el pin elegido para el rele 1 no esta en la lista
   Relay2Pin,      // idem para el rele 2
-  RelayPinReserved,  // el pin es el de la sonda o el del LED de estado
+  RelayPinSensor,    // el pin elegido es el de la sonda (D34)
+  RelayPinLed,       // el pin elegido es el del LED de estado (D2)
   RelayPinClash   // los dos reles habilitados comparten pin
 };
 

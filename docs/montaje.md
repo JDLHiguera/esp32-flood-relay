@@ -25,20 +25,20 @@ en [materiales.md](materiales.md). Lo que va de 230 V, en
    pio run -t upload -t monitor
    ```
 
-   Tienes que ver el log de arranque, con `reles: 1) GPIO26 activo a LOW | 2)
-   GPIO25 deshabilitado` y `sonda: GPIO34 (ADC1)`.
+   Tienes que ver el log de arranque, con `reles: 1) D26 (GPIO26) activo a LOW |
+   2) D25 (GPIO25) deshabilitado` y `sonda: D34 (GPIO34, ADC1)`.
 
 ## Fase 1 — Relé y sonda
 
-4. **Relé**: `VCC` → **VIN**, `GND` → `GND`, `IN1` → **GPIO26**.
-   - El segundo canal (`IN2`) es opcional: si lo usas, va a **GPIO25** por
+4. **Relé**: `VCC` → **VIN**, `GND` → `GND`, `IN1` → **D26** (GPIO26).
+   - El segundo canal (`IN2`) es opcional: si lo usas, va a **D25** (GPIO25) por
      defecto y hay que habilitarlo en la sección **Relés** de la página.
    - `VIN` es el de **5 V**, arriba a la izquierda junto a `GND`. No lo confundas
      con `VN`, que es una entrada analógica (GPIO39).
    - Con el equipo alimentado, el LED del módulo de relé debe estar **apagado**
      (activo a nivel bajo: apagado = bobina en reposo = bomba parada).
 5. **Sonda**: rojo → `3V3`, negro → `GND` (el de al lado del 3V3), amarillo →
-   **GPIO34**.
+   **D34** (GPIO34).
    - La sonda va a **3,3 V**. A 5 V se estropea.
 6. **Pull-up (pendiente, si tienes la resistencia)**: 10 kΩ entre `IN1` y
    `3V3`. Mantiene la entrada en reposo alto mientras el ESP32 arranca, antes de

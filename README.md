@@ -42,11 +42,11 @@ Placa vista **con el conector USB-C a la izquierda** (la orientación del silksc
 | --- | --- | --- | --- |
 | Relé HL-52S | `VCC` | **VIN** (5 V del USB) | Extremo izquierdo de la fila, junto a `GND` |
 | Relé HL-52S | `GND` | `GND` | |
-| Relé HL-52S | `IN1` | `GPIO26` | Canal 1 (por defecto): LOW excita el relé. El pin se cambia desde la página |
-| Relé HL-52S | `IN2` | *sin conectar* | Canal 2, opcional: por defecto deshabilitado en `GPIO25`; se habilita desde la página |
+| Relé HL-52S | `IN1` | `D26` (GPIO26) | Canal 1 (por defecto): LOW excita el relé. El pin se cambia desde la página |
+| Relé HL-52S | `IN2` | *sin conectar* | Canal 2, opcional: por defecto deshabilitado en `D25` (GPIO25); se habilita desde la página |
 | Sonda DFRobot | Rojo (`VCC`) | `3V3` | **3.3 V**, nunca 5 V |
 | Sonda DFRobot | Negro (`GND`) | `GND` | |
-| Sonda DFRobot | Amarillo (`AOUT`) | `GPIO34` | ADC1_CH6, solo entrada |
+| Sonda DFRobot | Amarillo (`AOUT`) | `D34` (GPIO34) | ADC1_CH6, solo entrada |
 
 ### Aviso: `VIN` no es `VN`
 
@@ -190,18 +190,19 @@ usan, en qué pin y con qué polaridad:
 | Ajuste | Relé 1 | Relé 2 |
 | --- | --- | --- |
 | Habilitado | **sí** | **no** |
-| Pin por defecto | **GPIO26** | **GPIO25** |
+| Pin por defecto | **D26** (GPIO26) | **D25** (GPIO25) |
 | Polaridad por defecto | **activo a nivel bajo** (HL-52S) | activo a nivel bajo |
 
 - Los dos relés siguen **la misma decisión de control**: hay una sola sonda, de
   modo que son dos bombas (o dos contactos) en paralelo, no dos circuitos
   independientes. Las órdenes de forzar actúan sobre todos los habilitados.
 - Un relé deshabilitado deja su pin **como entrada**: no se fuerza ningún nivel.
-- Pines permitidos: **4, 5, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32,
-  33**. Quedan fuera los del flash (6–11), los de sólo entrada (34–39, ahí está
-  la sonda), los de arranque y el LED (0, 2, 12, 15) y el puerto serie (1, 3).
-  Los dos relés **no pueden compartir pin**; el servidor lo valida y también
-  rechaza esos casos al importar un archivo.
+- Pines permitidos, con la serigrafía de la placa (HW-394, 30 pines): **D4, D5,
+  D13, D14, D16, D17, D18, D19, D21, D22, D23, D25, D26, D27, D32, D33** (entre
+  paréntesis, el GPIO: D26 = GPIO26). Quedan fuera D6–D11 (flash), D34–D39
+  (sólo entrada, y ahí está la sonda), D0, D2, D12 y D15 (arranque y LED de
+  estado) y D1/D3 (puerto serie). Los dos relés **no pueden compartir pin**; el
+  servidor lo valida y también rechaza esos casos al importar un archivo.
 - Cambiar la polaridad sirve para módulos que excitan con nivel alto. Con el
   HL-52S, déjala en **activo a nivel bajo**.
 
@@ -317,12 +318,12 @@ Ejemplo de log:
 
 ```
 === ESP32 flood relay: detector de inundacion ===
-sonda: GPIO34 (ADC1)
+sonda: D34 (GPIO34, ADC1)
 [config] parametros cargados de NVS
 --- configuracion ---
 calibracion: capturas SECO=2259 mV, MOJADO=142 mV (calibrada en sitio)
 umbrales: mojado <= 777 mV | seco >= 1623 mV (banda 846 mV)
-reles: 1) GPIO26 activo a LOW | 2) GPIO25 deshabilitado
+reles: 1) D26 (GPIO26) activo a LOW | 2) D25 (GPIO25) deshabilitado
 tiempos: min encendida=1 s, min apagada=300 s, max encendida=5 s (asentamiento fijo 5 s)
 [wifi] punto de acceso ACTIVO: SSID "FloodRelay-E874" contrasena "AguaFuera2026" -> http://192.168.4.1/
 [web] servidor HTTP arrancado en el core 0

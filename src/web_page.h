@@ -194,22 +194,22 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
     <div class="row">
       <label><span>Relé 1: pin</span>
         <select id="relay1Pin">
-              <option value="4">GPIO4</option>
-              <option value="5">GPIO5</option>
-              <option value="13">GPIO13</option>
-              <option value="14">GPIO14</option>
-              <option value="16">GPIO16</option>
-              <option value="17">GPIO17</option>
-              <option value="18">GPIO18</option>
-              <option value="19">GPIO19</option>
-              <option value="21">GPIO21</option>
-              <option value="22">GPIO22</option>
-              <option value="23">GPIO23</option>
-              <option value="25">GPIO25</option>
-              <option value="26">GPIO26</option>
-              <option value="27">GPIO27</option>
-              <option value="32">GPIO32</option>
-              <option value="33">GPIO33</option>
+              <option value="4">D4 (GPIO4)</option>
+              <option value="5">D5 (GPIO5)</option>
+              <option value="13">D13 (GPIO13)</option>
+              <option value="14">D14 (GPIO14)</option>
+              <option value="16">D16 (GPIO16)</option>
+              <option value="17">D17 (GPIO17)</option>
+              <option value="18">D18 (GPIO18)</option>
+              <option value="19">D19 (GPIO19)</option>
+              <option value="21">D21 (GPIO21)</option>
+              <option value="22">D22 (GPIO22)</option>
+              <option value="23">D23 (GPIO23)</option>
+              <option value="25">D25 (GPIO25)</option>
+              <option value="26">D26 (GPIO26)</option>
+              <option value="27">D27 (GPIO27)</option>
+              <option value="32">D32 (GPIO32)</option>
+              <option value="33">D33 (GPIO33)</option>
         </select></label>
       <label><span>Relé 1: polaridad</span>
         <select id="relay1ActiveLow">
@@ -220,22 +220,22 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
     <div class="row">
       <label><span>Relé 2: pin</span>
         <select id="relay2Pin">
-              <option value="4">GPIO4</option>
-              <option value="5">GPIO5</option>
-              <option value="13">GPIO13</option>
-              <option value="14">GPIO14</option>
-              <option value="16">GPIO16</option>
-              <option value="17">GPIO17</option>
-              <option value="18">GPIO18</option>
-              <option value="19">GPIO19</option>
-              <option value="21">GPIO21</option>
-              <option value="22">GPIO22</option>
-              <option value="23">GPIO23</option>
-              <option value="25">GPIO25</option>
-              <option value="26">GPIO26</option>
-              <option value="27">GPIO27</option>
-              <option value="32">GPIO32</option>
-              <option value="33">GPIO33</option>
+              <option value="4">D4 (GPIO4)</option>
+              <option value="5">D5 (GPIO5)</option>
+              <option value="13">D13 (GPIO13)</option>
+              <option value="14">D14 (GPIO14)</option>
+              <option value="16">D16 (GPIO16)</option>
+              <option value="17">D17 (GPIO17)</option>
+              <option value="18">D18 (GPIO18)</option>
+              <option value="19">D19 (GPIO19)</option>
+              <option value="21">D21 (GPIO21)</option>
+              <option value="22">D22 (GPIO22)</option>
+              <option value="23">D23 (GPIO23)</option>
+              <option value="25">D25 (GPIO25)</option>
+              <option value="26">D26 (GPIO26)</option>
+              <option value="27">D27 (GPIO27)</option>
+              <option value="32">D32 (GPIO32)</option>
+              <option value="33">D33 (GPIO33)</option>
         </select></label>
       <label><span>Relé 2: polaridad</span>
         <select id="relay2ActiveLow">
@@ -243,10 +243,11 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
               <option value="0">Activo a nivel alto</option>
         </select></label>
     </div>
-    <p class="hint">Pines permitidos: 4, 5, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32 y
-    33. Quedan fuera los del flash (6–11), los de sólo entrada —donde está la sonda— (34–39), los de
-    arranque y el LED (0, 2, 12, 15) y el puerto serie (1, 3). Los dos relés no pueden compartir pin.
-    Si el módulo es de otro tipo, cambia la polaridad antes de guardar.</p>
+    <p class="hint">Los pines se nombran como la <b>serigrafía de la placa</b>; entre paréntesis, el
+    número de GPIO. Permitidos: <b>D4, D5, D13, D14, D16, D17, D18, D19, D21, D22, D23, D25, D26,
+    D27, D32 y D33</b>. Quedan fuera D6–D11 (flash), D34–D39 (sólo entrada, y ahí está la sonda),
+    D0, D2, D12 y D15 (arranque y LED de estado) y D1/D3 (puerto serie). Los dos relés no pueden
+    compartir pin. Si el módulo es de otro tipo, cambia la polaridad antes de guardar.</p>
   </section>
 
   <section class="card">
@@ -426,9 +427,9 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
       var cell = $('relay' + n + 'State');
       if (!relay) { cell.textContent = '—'; return; }
       if (!relay.enabled) {
-        cell.textContent = 'deshabilitado (GPIO' + relay.pin + ')';
+        cell.textContent = 'deshabilitado (D' + relay.pin + ')';
       } else {
-        cell.textContent = 'GPIO' + relay.pin + ' · ' + (relay.on ? 'cerrado' : 'abierto');
+        cell.textContent = 'D' + relay.pin + ' · ' + (relay.on ? 'cerrado' : 'abierto');
       }
     });
 
