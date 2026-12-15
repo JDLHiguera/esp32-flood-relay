@@ -99,6 +99,11 @@ independientes. Las órdenes de forzar actúan sobre todos los habilitados, y el
 estado de cada uno se ve en la tarjeta de estado (`cerrado` / `abierto` /
 `deshabilitado`).
 
+Con el relé 2 habilitado, los dos canales conmutan **a la vez**: sirven para una
+segunda bomba en paralelo o un segundo contacto del mismo circuito, y su lado de
+230 V necesita **fusible y snubber propios** (ver
+[seguridad](../seguridad.md#el-segundo-canal-del-relé)).
+
 Un relé deshabilitado deja su pin **como entrada**, sin forzar nivel. En la
 página los pines se nombran con la serigrafía de la placa (D26) y entre paréntesis
 el GPIO (GPIO26). Permitidos: D4, D5, D13, D14, D16, D17, D18, D19, D21, D22,

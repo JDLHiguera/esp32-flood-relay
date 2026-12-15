@@ -6,7 +6,7 @@ hay en casa de Jesús, no ilustraciones.
 | Archivo | Qué muestra | Tamaño |
 | --- | --- | --- |
 | [placa-esp32-hw394.jpg](placa-esp32-hw394.jpg) | La placa ESP32 DevKit de 30 pines tal como llegó: serigrafía **HW-394**, conector **USB-C** en el borde inferior y módulo **ESP32-WROOM-32D** ("ESP-32D" en el blindaje metálico). Sirve para reconocer la placa y los dos conectores de la fila (el del USB y el del otro extremo). | 1600 × 1200 |
-| [pinout-esp32-30-pines.png](pinout-esp32-30-pines.png) | Referencia del **pinout** de las dos filas de 15 pines, con el nombre de cada pin a ambos lados. Es la imagen que hay que mirar para saber dónde caen `VIN`, `3V3`, `GPIO26` y `GPIO34` en esta placa concreta. | 691 × 375 |
+| [pinout-esp32-30-pines.png](pinout-esp32-30-pines.png) | Referencia del **pinout** de las dos filas de 15 pines, con el nombre de cada pin a ambos lados. Es la imagen que hay que mirar para saber dónde caen `VIN`, `3V3`, `D26`, `D25` y `D34` en esta placa concreta. | 691 × 375 |
 
 ## Qué fotos faltan (y cómo añadirlas)
 

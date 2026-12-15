@@ -50,6 +50,22 @@ compartir agujero, brida o regleta**.
 - Si añades un segundo fusible en la entrada de red, mejor: dos protecciones
   independientes nunca sobran.
 
+## El segundo canal del relé
+
+El HL-52S tiene dos canales, y el firmware puede gobernarlos a la vez desde el pin
+`D26` (canal 1) y `D25` (canal 2, deshabilitado de fábrica). Si algún día conectas
+algo al canal 2:
+
+- **Fusible propio en la fase**, dimensionado a esa carga. El fusible del canal 1
+  protege el cable y los contactos del canal 1; no puede proteger también los del
+  canal 2 ni el cable de una segunda bomba.
+- **Snubber propio** en `COM2`–`NO2` si esa carga es un motor: el pico inductivo
+  se genera en cada par de contactos que corta corriente, no en el módulo entero.
+- Los dos canales conmutan **a la vez** (hay una sola sonda), así que el segundo no
+  es una salida independiente: piensa en él como dos bombas en paralelo.
+- Con el canal 2 deshabilitado (el valor de fábrica) su pin queda como entrada y
+  no hace falta cablearlo.
+
 ## Carga inductiva: por qué el taladro no es una bombilla
 
 Un taladro es un **motor con escobillas**. Al cortar la corriente, la bobina

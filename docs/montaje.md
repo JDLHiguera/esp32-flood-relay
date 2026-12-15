@@ -32,7 +32,10 @@ en [materiales.md](materiales.md). Lo que va de 230 V, en
 
 4. **Relé**: `VCC` → **VIN**, `GND` → `GND`, `IN1` → **D26** (GPIO26).
    - El segundo canal (`IN2`) es opcional: si lo usas, va a **D25** (GPIO25) por
-     defecto y hay que habilitarlo en la sección **Relés** de la página.
+     defecto y hay que habilitarlo en la sección **Relés** de la página. Con él se
+     gobierna una **segunda bomba en paralelo** (o un segundo contacto del mismo
+     circuito), no un circuito independiente: hay una sola sonda. Su lado de 230 V
+     lleva **fusible y snubber propios** (ver [materiales](materiales.md)).
    - `VIN` es el de **5 V**, arriba a la izquierda junto a `GND`. No lo confundas
      con `VN`, que es una entrada analógica (GPIO39).
    - Con el equipo alimentado, el LED del módulo de relé debe estar **apagado**
@@ -42,7 +45,8 @@ en [materiales.md](materiales.md). Lo que va de 230 V, en
    - La sonda va a **3,3 V**. A 5 V se estropea.
 6. **Pull-up (pendiente, si tienes la resistencia)**: 10 kΩ entre `IN1` y
    `3V3`. Mantiene la entrada en reposo alto mientras el ESP32 arranca, antes de
-   que el pin sea una salida.
+   que el pin sea una salida. Si usas el canal 2, la misma resistencia de `IN2`
+   a `3V3`.
 7. **Comprueba los umbrales con la sonda al aire**: la lectura en la página debe
    salir en la zona de **seco** (unos 2259 mV en esta unidad, muy por encima del
    umbral de parada de 1623 mV). Si lees 0 mV o 3300 mV clavados, el cable está
@@ -87,6 +91,9 @@ en [materiales.md](materiales.md). Lo que va de 230 V, en
     pone en los bornes del relé, lo más corto posible.
 20. **Tierra**: si la caja o el taladro tienen partes metálicas accesibles, van al
     borne de tierra del enchufe. Sin excepciones.
+20-bis. **Si usas el canal 2**: sus contactos (`COM2`/`NO2`) con **su propio fusible**
+    en la fase y **su propio snubber**. Nunca compartas el fusible del canal 1 con
+    una segunda carga.
 21. **El gatillo del taladro, fijado** con una brida. Ver
     [seguridad.md](seguridad.md#el-gatillo-del-taladro-va-fijado): si el gatillo
     se suelta, el relé cierra y no pasa nada; si el gatillo se queda pisado, la

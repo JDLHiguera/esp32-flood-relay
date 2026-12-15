@@ -14,17 +14,18 @@ abre a pantalla completa para leerlo en el móvil.*
 | --- | --- | --- | --- | --- |
 | Relé HL-52S | `VCC` | **VIN** (5 V del USB) | azul o gris | Alimenta la bobina del relé |
 | Relé HL-52S | `GND` | `GND` | negro | Masa común |
-| Relé HL-52S | `IN1` | **GPIO26** | amarillo | Orden de la bomba (**LOW = encendida**) |
-| Relé HL-52S | `IN2`…`IN4` | — | — | Sin conectar (el módulo es de 4 canales y solo se usa uno) |
+| Relé HL-52S | `IN1` | **D26** (GPIO26) | amarillo | Orden de la bomba (**LOW = encendida**). Canal 1, el que viene habilitado |
+| Relé HL-52S | `IN2` | **D25** (GPIO25) | naranja | Canal 2, **opcional**: viene deshabilitado de fábrica. Los dos canales conmutan a la vez (una sonda, una decisión) |
 | Sonda DFRobot | Rojo (`VCC`) | `3V3` | rojo | Alimentación **3,3 V** (nunca 5 V) |
 | Sonda DFRobot | Negro (`GND`) | `GND` (el de al lado del 3V3) | negro | Masa común |
-| Sonda DFRobot | Amarillo (`AOUT`) | **GPIO34** (ADC1) | amarillo | Señal analógica: menos mV = más agua |
+| Sonda DFRobot | Amarillo (`AOUT`) | **D34** (GPIO34 · ADC1) | amarillo | Señal analógica: menos mV = más agua |
 
 Protección pendiente (no está instalada todavía):
 
 | Componente | De | A | Para qué |
 | --- | --- | --- | --- |
 | Resistencia 10 kΩ | `IN1` del relé | `3V3` | Pull-up: deja la entrada en reposo alto y evita que un transitorio excite la bobina al arrancar |
+| Resistencia 10 kΩ | `IN2` del relé | `3V3` | Lo mismo para el canal 2, **solo si se usa** |
 
 ## Red: 230 V
 
@@ -38,6 +39,21 @@ Protección pendiente (no está instalada todavía):
 | Snubber RC (pendiente) | `COM` | `NO` | En paralelo con los contactos: 100 nF X2 + 100 Ω en serie |
 | Tierra | Enchufe (`T`) | Carcasa metálica / raíl de la caja | Obligatoria si la caja o el taladro son metálicos |
 
+### Si se usa el segundo canal
+
+El HL-52S tiene **dos canales con contactos independientes** aunque compartan la
+orden: `COM1`/`NO1` para la bomba y `COM2`/`NO2` para una segunda carga. Con una
+sola sonda lo que se hace es gobernar **dos bombas a la vez** (o dos contactos del
+mismo circuito), no dos circuitos separados.
+
+- El segundo canal **no está cableado de fábrica** y en la página viene
+  **deshabilitado** (`D25`, GPIO25). Se habilita en la sección **Relés**.
+- **Cada canal que conmute 230 V necesita su propio fusible** en la fase y su
+  propio snubber: un fusible de 5 A para dos cargas distintas no protege ninguna
+  de las dos.
+- Mientras no se use, `IN2` se queda sin conectar y `D25` sin configurar: no
+  molesta a nada.
+
 ## Cuidado con estos tres nombres
 
 **`VIN` no es `VN`.** En esta placa los pines rotulados `VN` y `VP` son
@@ -50,9 +66,10 @@ el módulo de relé (HL-52S) es de 5 V. Cambiarlos entre sí es la forma más r�
 de estropear la sonda.
 
 **ADC1 sí, ADC2 no.** El ADC2 del ESP32 deja de funcionar cuando el WiFi está
-activo, y aquí el WiFi está siempre activo. Por eso la sonda va en **GPIO34**
-(ADC1_CH6). Otros pines válidos de ADC1 en esta placa: GPIO32, GPIO33, GPIO35,
-GPIO36, GPIO39. GPIO34/35/36/39 son **solo entrada**, sin pull-ups internos.
+activo, y aquí el WiFi está siempre activo. Por eso la sonda va en **D34**
+(GPIO34, ADC1_CH6). Otros pines válidos de ADC1 en esta placa: D32, D33, D35, D36
+y D39 (GPIO32, 33, 35, 36 y 39). D34/D35/D36/D39 son **solo entrada**, sin
+pull-ups internos.
 
 ## Orden de la fila de pines
 
