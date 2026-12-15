@@ -74,3 +74,9 @@ FloodSettings floodSettingsFromParams(const FloodParams& params);
 
 // Valida una contrasena WPA2-PSK: 8..63 caracteres imprimibles.
 bool floodPasswordValid(const char* password);
+
+// Restauran UNA seccion a los valores de fabrica dejando el resto intacto:
+// - umbrales: solo wetOnMv/dryOffMv (no toca calibracion ni contrasena)
+// - tiempos: solo minOn/minOff/maxOn/settle/maxCycles
+FloodParams floodApplyFactoryThresholds(const FloodParams& current);
+FloodParams floodApplyFactoryTimes(const FloodParams& current);

@@ -30,6 +30,10 @@
 #define FLOOD_PIN_STATUS_LED 2
 #define FLOOD_STATUS_LED_ACTIVE_HIGH 1
 
+// Version del firmware: va en el documento de configuracion exportado y en el
+// log de arranque, para saber que hay grabado en cada equipo.
+#define FLOOD_FW_VERSION "1.1.0"
+
 // Puerto serie de consola y calibracion.
 constexpr uint32_t FLOOD_SERIAL_BAUD = 115200;
 

@@ -15,10 +15,12 @@
 #include <cstdio>
 #include <cstring>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <vector>
 
 #include "flood_channels.h"
+#include "flood_config_json.h"
 #include "flood_config.h"
 #include "flood_controller.h"
 #include "flood_hold.h"
@@ -698,6 +700,207 @@ void test_thresholds_from_site_calibration() {
   TEST_ASSERT_FALSE(floodThresholdsFromCaptures(1000, 2000, th));  // invertidas
 }
 
+
+// ---------------------------------------------------------------------------
+// Documento de configuracion JSON (exportar / importar)
+// ---------------------------------------------------------------------------
+
+std::string docJson(const std::string& paramsBody, const std::string& extra = std::string()) {
+  std::string json = "{\"schemaVersion\":1,\"device\":\"FloodRelay-E874\",\"firmware\":\"1.1.0\",";
+  json += "\"params\":{" + paramsBody + "}" + extra + "}";
+  return json;
+}
+
+const char* kValidBody =
+    "\"wetOnMv\":777,\"dryOffMv\":1623,\"minOnSec\":8,\"minOffSec\":20,\"maxOnSec\":120,"
+    "\"settleSec\":5,\"maxCycles\":0";
+
+void test_config_json_roundtrip() {
+  FloodParams params = floodFactoryParams();
+  params.minOnMs = 12000;
+  params.maxCycles = 5;
+  std::strcpy(params.apPassword, "Clave \"rara\" 2026");
+
+  FloodConfigDoc doc;
+  floodConfigDocBuild(doc, params, 2259, 142, true);
+  std::strcpy(doc.device, "FloodRelay-E874");
+  std::strcpy(doc.firmware, FLOOD_FW_VERSION);
+
+  char json[1024];
+  const size_t needed = floodConfigToJson(doc, true, json, sizeof(json));
+  TEST_ASSERT_LESS_THAN_UINT32(sizeof(json), static_cast<uint32_t>(needed));
+  TEST_ASSERT_NOT_NULL(std::strstr(json, "\"schemaVersion\":1"));
+  TEST_ASSERT_NOT_NULL(std::strstr(json, "Clave \\\"rara\\\" 2026"));
+  TEST_ASSERT_NOT_NULL(std::strstr(json, "\"dryMv\":2259"));
+
+  FloodConfigDoc parsed;
+  parsed.params = floodFactoryParams();
+  FloodConfigError err;
+  TEST_ASSERT_TRUE(floodConfigFromJson(json, std::strlen(json), parsed, err));
+
+  TEST_ASSERT_EQUAL_UINT32(params.wetOnMv, parsed.params.wetOnMv);
+  TEST_ASSERT_EQUAL_UINT32(params.dryOffMv, parsed.params.dryOffMv);
+  TEST_ASSERT_EQUAL_UINT32(params.minOnMs, parsed.params.minOnMs);
+  TEST_ASSERT_EQUAL_UINT32(params.minOffMs, parsed.params.minOffMs);
+  TEST_ASSERT_EQUAL_UINT32(params.maxOnMs, parsed.params.maxOnMs);
+  TEST_ASSERT_EQUAL_UINT32(params.settleMs, parsed.params.settleMs);
+  TEST_ASSERT_EQUAL_UINT16(params.maxCycles, parsed.params.maxCycles);
+  TEST_ASSERT_EQUAL_STRING(params.apPassword, parsed.params.apPassword);
+  TEST_ASSERT_EQUAL_UINT32(2259, parsed.dryCaptureMv);
+  TEST_ASSERT_EQUAL_UINT32(142, parsed.wetCaptureMv);
+  TEST_ASSERT_TRUE(parsed.calibrated);
+
+  // Sin contrasena en el archivo: el documento exportado no la lleva.
+  const size_t withoutPassword = floodConfigToJson(doc, false, json, sizeof(json));
+  TEST_ASSERT_LESS_THAN_UINT32(sizeof(json), static_cast<uint32_t>(withoutPassword));
+  TEST_ASSERT_NULL(std::strstr(json, "apPassword"));
+}
+
+void test_import_rejects_invalid_documents() {
+  FloodConfigDoc target;
+  floodConfigDocBuild(target, floodFactoryParams(), 2259, 142, true);
+  FloodConfigError err;
+
+  struct Case {
+    std::string json;
+    FloodConfigErrorCode code;
+  };
+
+  std::vector<Case> cases;
+  cases.push_back({docJson(std::string(kValidBody) + ",\"extra\":1"),
+                   FloodConfigErrorCode::UnknownField});
+  cases.push_back({docJson(std::string(kValidBody) + ",\"apSsid\":\"X\",\"nuevo\":true"),
+                   FloodConfigErrorCode::UnknownField});
+  cases.push_back({"{\"schemaVersion\":2,\"params\":{" + std::string(kValidBody) + "}}",
+                   FloodConfigErrorCode::UnsupportedSchemaVersion});
+  cases.push_back({docJson("\"wetOnMv\":\"777\",\"dryOffMv\":1623,\"minOnSec\":8,"
+                           "\"minOffSec\":20,\"maxOnSec\":120,\"settleSec\":5,\"maxCycles\":0"),
+                   FloodConfigErrorCode::WrongType});
+  cases.push_back({docJson("\"wetOnMv\":-5,\"dryOffMv\":1623,\"minOnSec\":8,\"minOffSec\":20,"
+                           "\"maxOnSec\":120,\"settleSec\":5,\"maxCycles\":0"),
+                   FloodConfigErrorCode::WrongType});
+  cases.push_back({docJson("\"wetOnMv\":4000,\"dryOffMv\":4500,\"minOnSec\":8,\"minOffSec\":20,"
+                           "\"maxOnSec\":120,\"settleSec\":5,\"maxCycles\":0"),
+                   FloodConfigErrorCode::OutOfRange});
+  cases.push_back({docJson("\"wetOnMv\":1600,\"dryOffMv\":1650,\"minOnSec\":8,\"minOffSec\":20,"
+                           "\"maxOnSec\":120,\"settleSec\":5,\"maxCycles\":0"),
+                   FloodConfigErrorCode::BadRelation});
+  cases.push_back({docJson("\"wetOnMv\":777,\"dryOffMv\":1623,\"minOnSec\":1,\"minOffSec\":20,"
+                           "\"maxOnSec\":120,\"settleSec\":5,\"maxCycles\":0"),
+                   FloodConfigErrorCode::OutOfRange});
+  cases.push_back({docJson("\"wetOnMv\":777,\"dryOffMv\":1623,\"minOnSec\":8,\"minOffSec\":20,"
+                           "\"maxOnSec\":5,\"settleSec\":5,\"maxCycles\":0"),
+                   FloodConfigErrorCode::OutOfRange});
+  cases.push_back({docJson("\"wetOnMv\":777,\"dryOffMv\":1623,\"minOnSec\":30,\"minOffSec\":20,"
+                           "\"maxOnSec\":20,\"settleSec\":5,\"maxCycles\":0"),
+                   FloodConfigErrorCode::BadRelation});
+  cases.push_back({docJson("\"wetOnMv\":777,\"dryOffMv\":1623,\"minOnSec\":8,\"minOffSec\":20,"
+                           "\"maxOnSec\":120,\"settleSec\":5,\"maxCycles\":0,"
+                           "\"apPassword\":\"corta\""),
+                   FloodConfigErrorCode::OutOfRange});
+  cases.push_back({docJson("\"wetOnMv\":777,\"dryOffMv\":1623,\"minOnSec\":8,\"minOffSec\":20,"
+                           "\"maxOnSec\":120,\"settleSec\":5"),
+                   FloodConfigErrorCode::MissingField});
+  cases.push_back({"{\"schemaVersion\":1}", FloodConfigErrorCode::MissingField});
+  cases.push_back({"{\"params\":{" + std::string(kValidBody) + "}}",
+                   FloodConfigErrorCode::MissingField});
+  cases.push_back({"{ esto no es json", FloodConfigErrorCode::Malformed});
+  cases.push_back({docJson(kValidBody, ",\"calibration\":{\"dryMv\":100,\"wetMv\":200}"),
+                   FloodConfigErrorCode::BadCalibration});
+  cases.push_back({docJson(kValidBody, ",\"calibration\":{\"dryMv\":2000}"),
+                   FloodConfigErrorCode::MissingField});
+
+  for (size_t i = 0; i < cases.size(); ++i) {
+    FloodConfigDoc candidate = target;
+    const bool ok =
+        floodConfigFromJson(cases[i].json.c_str(), cases[i].json.length(), candidate, err);
+    if (ok) {
+      std::printf("[json] caso %u aceptado por error: %s\n", static_cast<unsigned>(i),
+                  cases[i].json.c_str());
+    }
+    TEST_ASSERT_FALSE(ok);
+    TEST_ASSERT_EQUAL(asInt(cases[i].code), asInt(err.code));
+
+    char message[FLOOD_CONFIG_ERROR_TEXT];
+    floodConfigErrorText(err, message, sizeof(message));
+    TEST_ASSERT_TRUE(std::strlen(message) > 10);
+  }
+}
+
+void test_import_rejected_leaves_config_untouched() {
+  FloodParams params = floodFactoryParams();
+  params.settleMs = 7000;
+  params.maxCycles = 4;
+  FloodConfigDoc original;
+  floodConfigDocBuild(original, params, 2400, 150, true);
+
+  FloodConfigDoc target = original;
+  FloodConfigError err;
+  const std::string bad = docJson("\"wetOnMv\":777,\"dryOffMv\":1623,\"minOnSec\":8,"
+                                  "\"minOffSec\":20,\"maxOnSec\":120,\"settleSec\":5,"
+                                  "\"maxCycles\":0,\"apPassword\":\"clavevalida\"",
+                                  ",\"campoRaro\":1");
+  TEST_ASSERT_FALSE(floodConfigFromJson(bad.c_str(), bad.length(), target, err));
+
+  // Todo igual que antes del intento fallido.
+  TEST_ASSERT_EQUAL_UINT32(original.params.wetOnMv, target.params.wetOnMv);
+  TEST_ASSERT_EQUAL_UINT32(original.params.dryOffMv, target.params.dryOffMv);
+  TEST_ASSERT_EQUAL_UINT32(original.params.settleMs, target.params.settleMs);
+  TEST_ASSERT_EQUAL_UINT16(original.params.maxCycles, target.params.maxCycles);
+  TEST_ASSERT_EQUAL_UINT32(original.dryCaptureMv, target.dryCaptureMv);
+  TEST_ASSERT_EQUAL_UINT32(original.wetCaptureMv, target.wetCaptureMv);
+  TEST_ASSERT_TRUE(target.calibrated);
+
+  // Y un documento valido si se aplica entero.
+  const std::string good = docJson(kValidBody);
+  TEST_ASSERT_TRUE(floodConfigFromJson(good.c_str(), good.length(), target, err));
+  TEST_ASSERT_EQUAL_UINT32(777, target.params.wetOnMv);
+  TEST_ASSERT_EQUAL_UINT32(1623, target.params.dryOffMv);
+}
+
+void test_config_diff_reports_changes() {
+  FloodConfigDoc current;
+  floodConfigDocBuild(current, floodFactoryParams(), 2259, 142, true);
+
+  FloodConfigDoc next = current;
+  next.params.minOnMs = 30000;
+  next.params.maxCycles = 3;
+  std::strcpy(next.params.apPassword, "OtraClave2026");
+
+  FloodConfigChange changes[8];
+  const size_t count = floodConfigDiff(current, next, changes, 8);
+  TEST_ASSERT_EQUAL_UINT32(3, static_cast<uint32_t>(count));
+  TEST_ASSERT_EQUAL(asInt(FloodConfigField::MinOnSec), asInt(changes[0].field));
+  TEST_ASSERT_EQUAL_UINT32(8, changes[0].fromValue);
+  TEST_ASSERT_EQUAL_UINT32(30, changes[0].toValue);
+  TEST_ASSERT_EQUAL(asInt(FloodConfigField::MaxCycles), asInt(changes[1].field));
+  TEST_ASSERT_EQUAL(asInt(FloodConfigField::ApPassword), asInt(changes[2].field));
+
+  // Sin cambios reales no se reporta nada.
+  TEST_ASSERT_EQUAL_UINT32(0, static_cast<uint32_t>(floodConfigDiff(current, current, changes, 8)));
+}
+
+void test_section_resets_keep_the_rest() {
+  FloodParams params = floodFactoryParams();
+  params.wetOnMv = 900;
+  params.dryOffMv = 2000;
+  params.minOnMs = 60000;
+  params.maxCycles = 7;
+  std::strcpy(params.apPassword, "MiClaveLarga1");
+
+  const FloodParams times = floodApplyFactoryTimes(params);
+  TEST_ASSERT_EQUAL_UINT32(FLOOD_MIN_ON_MS, times.minOnMs);
+  TEST_ASSERT_EQUAL_UINT16(FLOOD_MAX_CYCLES, times.maxCycles);
+  TEST_ASSERT_EQUAL_UINT32(900, times.wetOnMv);  // umbrales intactos
+  TEST_ASSERT_EQUAL_STRING("MiClaveLarga1", times.apPassword);
+
+  const FloodParams thresholds = floodApplyFactoryThresholds(params);
+  TEST_ASSERT_EQUAL_UINT32(floodFactoryParams().wetOnMv, thresholds.wetOnMv);
+  TEST_ASSERT_EQUAL_UINT32(floodFactoryParams().dryOffMv, thresholds.dryOffMv);
+  TEST_ASSERT_EQUAL_UINT32(60000, thresholds.minOnMs);  // tiempos intactos
+  TEST_ASSERT_EQUAL_STRING("MiClaveLarga1", thresholds.apPassword);
+}
+
 }  // namespace
 
 void setUp(void) {}
@@ -729,5 +932,10 @@ int main(int, char**) {
   RUN_TEST(test_concurrent_config_updates_do_not_break_control);
   RUN_TEST(test_trimmed_mean_rejects_adc_spikes);
   RUN_TEST(test_thresholds_from_site_calibration);
+  RUN_TEST(test_config_json_roundtrip);
+  RUN_TEST(test_import_rejects_invalid_documents);
+  RUN_TEST(test_import_rejected_leaves_config_untouched);
+  RUN_TEST(test_config_diff_reports_changes);
+  RUN_TEST(test_section_resets_keep_the_rest);
   return UNITY_END();
 }

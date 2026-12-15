@@ -129,3 +129,22 @@ FloodSettings floodSettingsFromParams(const FloodParams& params) {
   settings.forceTimeoutMs = FLOOD_FORCE_TIMEOUT_MS;
   return settings;
 }
+
+FloodParams floodApplyFactoryThresholds(const FloodParams& current) {
+  const FloodParams factory = floodFactoryParams();
+  FloodParams params = current;
+  params.wetOnMv = factory.wetOnMv;
+  params.dryOffMv = factory.dryOffMv;
+  return params;
+}
+
+FloodParams floodApplyFactoryTimes(const FloodParams& current) {
+  const FloodParams factory = floodFactoryParams();
+  FloodParams params = current;
+  params.minOnMs = factory.minOnMs;
+  params.minOffMs = factory.minOffMs;
+  params.maxOnMs = factory.maxOnMs;
+  params.settleMs = factory.settleMs;
+  params.maxCycles = factory.maxCycles;
+  return params;
+}

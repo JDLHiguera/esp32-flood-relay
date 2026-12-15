@@ -3,6 +3,8 @@
 //
 // Sin recursos externos: la red del equipo no tiene salida a Internet.
 // Todo el texto va en castellano y la maqueta es responsive (movil primero).
+// Los valores de fabrica NO estan escritos aqui: llegan en /api/status
+// (campo "defaults"), que los toma de floodFactoryParams() en flood_core.
 // ---------------------------------------------------------------------------
 #pragma once
 
@@ -34,12 +36,20 @@ main{max-width:760px;margin:0 auto;padding:14px 14px 40px}
 .grid div{min-width:0}
 .grid span{display:block;color:var(--dim);font-size:12px}
 .grid b{font-size:15px;font-weight:600}
-label{display:block;margin:0 0 12px}
+label{display:block;margin:0 0 14px}
 label span{display:block;font-size:13px;color:var(--dim);margin-bottom:5px}
-input{width:100%;padding:11px 12px;font-size:16px;color:var(--ink);background:#0d2229;
+label.modified span{color:var(--warn)}
+label.modified input{border-color:var(--warn)}
+.tag{display:none;margin-left:6px;padding:1px 7px;border-radius:8px;background:var(--warn);color:#2a1c00;font-size:11px;font-weight:700;vertical-align:middle}
+label.modified .tag{display:inline}
+.def{display:block;margin-top:4px;font-size:11.5px;color:var(--dim);font-style:normal}
+input,textarea{width:100%;padding:11px 12px;font:inherit;font-size:16px;color:var(--ink);background:#0d2229;
 border:1px solid var(--line);border-radius:10px}
+textarea{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
 input:disabled{color:var(--dim)}
-input:focus{outline:none;border-color:var(--accent)}
+input:focus,textarea:focus{outline:none;border-color:var(--accent)}
+label.check{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--ink)}
+label.check input{width:auto}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 button{font:inherit;border:0;border-radius:10px;padding:12px 14px;background:#26414d;color:var(--ink);
 cursor:pointer;-webkit-appearance:none}
@@ -49,21 +59,23 @@ button:active{transform:translateY(1px)}
 button.sel{background:var(--accent);color:#04222b;font-weight:700}
 button.primary{background:var(--accent);color:#04222b;font-weight:700;width:100%;padding:14px;font-size:16px}
 button.danger{background:#5a1a1a;color:#ffc9c9;width:100%}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--dim);width:100%;margin-top:6px}
 .hint{color:var(--dim);font-size:12.5px;margin:8px 0 0}
 .warn{background:#5a3a10;color:#ffd9a1;border-radius:10px;padding:10px 12px;font-size:13.5px;margin:0 0 12px;display:none}
 .warn.show{display:block}
+hr{border:0;border-top:1px solid var(--line);margin:16px 0}
 #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#1d3a45;
 border:1px solid var(--line);color:var(--ink);padding:12px 16px;border-radius:12px;font-size:14px;
 max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:center}
 #toast.show{opacity:1}
 #toast.err{background:#5a1a1a;border-color:#7a2a2a}
-@media (max-width:430px){.grid{grid-template-columns:1fr}.row{grid-template-columns:1fr}.mv{font-size:30px}}
+@media (max-width:430px){.grid{grid-template-columns:1fr}.row{grid-template-columns:1fr}.btns{grid-template-columns:1fr}.mv{font-size:30px}}
 </style>
 </head>
 <body>
 <header>
   <h1>Detector de inundación</h1>
-  <p>Sonda capacitiva, relé y bomba · red <b id="ssidHead">—</b></p>
+  <p>Sonda capacitiva, relé y bomba · red <b id="ssidHead">—</b> · fw <b id="fwHead">—</b></p>
 </header>
 <main>
 
@@ -91,58 +103,65 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
       <button data-mode="off" id="btnOff">Forzar apagado</button>
     </div>
     <p class="hint" id="modeHint">Automático: manda la sonda. Los forzados son para probar y
-    <b>caducan solos a los 10 minutos</b>, volviendo a Automático: nunca se queda la bomba
-    encendida porque se cierre el móvil.</p>
+    <b>caducan solos a los 10 minutos</b>, volviendo a Automático.</p>
   </section>
 
-  <form id="cfg" autocomplete="off">
-    <section class="card">
-      <h2>Umbrales de la sonda</h2>
-      <div class="row">
-        <label><span>Arranque de bomba (mojado, mV)</span>
-          <input type="number" id="wetOnMv" min="0" max="3300" step="1" inputmode="numeric"></label>
-        <label><span>Parada de bomba (seco, mV)</span>
-          <input type="number" id="dryOffMv" min="0" max="3300" step="1" inputmode="numeric"></label>
-      </div>
-      <p class="hint">La sonda es inversa: <b>menos mV = más agua</b>. La franja entre los dos
-      umbrales (mínimo 100 mV de ancho) se llama banda de histéresis y es lo que evita que la
-      bomba se ponga a tartamudear cuando la lectura queda en un valor intermedio.</p>
-    </section>
+  <section class="card">
+    <h2>Umbrales de la sonda</h2>
+    <div class="row">
+      <label id="lblWetOnMv"><span>Arranque de bomba (mojado, mV)<b class="tag">modificado</b></span>
+        <input type="number" id="wetOnMv" min="0" max="3300" step="1" inputmode="numeric">
+        <em class="def" id="defWetOnMv"></em></label>
+      <label id="lblDryOffMv"><span>Parada de bomba (seco, mV)<b class="tag">modificado</b></span>
+        <input type="number" id="dryOffMv" min="0" max="3300" step="1" inputmode="numeric">
+        <em class="def" id="defDryOffMv"></em></label>
+    </div>
+    <p class="hint">La sonda es inversa: <b>menos mV = más agua</b>. La franja entre los dos
+    umbrales (mínimo 100 mV) es la banda de histéresis: evita que la bomba tartamudee cuando la
+    lectura queda en un valor intermedio.</p>
+    <button class="ghost" id="resetThresholds">Restaurar umbrales de fábrica</button>
+  </section>
 
-    <section class="card">
-      <h2>Tiempos y límites</h2>
-      <div class="row">
-        <label><span>Mínimo encendida (s)</span>
-          <input type="number" id="minOnSec" min="2" max="300" step="1" inputmode="numeric"></label>
-        <label><span>Mínimo apagada entre acciones (s)</span>
-          <input type="number" id="minOffSec" min="0" max="3600" step="1" inputmode="numeric"></label>
-      </div>
-      <div class="row">
-        <label><span>Máximo encendida (s)</span>
-          <input type="number" id="maxOnSec" min="10" max="3600" step="1" inputmode="numeric"></label>
-        <label><span>Espera tras parar (s)</span>
-          <input type="number" id="settleSec" min="0" max="60" step="1" inputmode="numeric"></label>
-      </div>
-      <label><span>Límite de ciclos (0 = sin límite)</span>
-        <input type="number" id="maxCycles" min="0" max="10000" step="1" inputmode="numeric"></label>
-      <p class="hint">El <b>máximo encendida</b> es la protección de marcha en seco: si la sonda
-      sigue mojada, la bomba se corta igualmente. El <b>mínimo apagada</b> es el "si no le ha dado
-      tiempo a vaciarse": impide re-arrancar antes de tiempo. El <b>límite de ciclos</b> apaga y
-      avisa si tras N arranques el agua no baja; 0 lo desactiva.</p>
-    </section>
+  <section class="card">
+    <h2>Tiempos y límites</h2>
+    <div class="row">
+      <label id="lblMinOnSec"><span>Mínimo encendida (s)<b class="tag">modificado</b></span>
+        <input type="number" id="minOnSec" min="2" max="300" step="1" inputmode="numeric">
+        <em class="def" id="defMinOnSec"></em></label>
+      <label id="lblMinOffSec"><span>Mínimo apagada entre acciones (s)<b class="tag">modificado</b></span>
+        <input type="number" id="minOffSec" min="0" max="3600" step="1" inputmode="numeric">
+        <em class="def" id="defMinOffSec"></em></label>
+    </div>
+    <div class="row">
+      <label id="lblMaxOnSec"><span>Máximo encendida (s)<b class="tag">modificado</b></span>
+        <input type="number" id="maxOnSec" min="10" max="3600" step="1" inputmode="numeric">
+        <em class="def" id="defMaxOnSec"></em></label>
+      <label id="lblSettleSec"><span>Espera tras parar (s)<b class="tag">modificado</b></span>
+        <input type="number" id="settleSec" min="0" max="60" step="1" inputmode="numeric">
+        <em class="def" id="defSettleSec"></em></label>
+    </div>
+    <label id="lblMaxCycles"><span>Límite de ciclos (0 = sin límite)<b class="tag">modificado</b></span>
+      <input type="number" id="maxCycles" min="0" max="10000" step="1" inputmode="numeric">
+      <em class="def" id="defMaxCycles"></em></label>
+    <p class="hint">El <b>máximo encendida</b> es la protección de marcha en seco. El <b>mínimo
+    apagada</b> es el "si no le ha dado tiempo a vaciarse": impide re-arrancar antes de tiempo.
+    El <b>límite de ciclos</b> apaga y avisa si tras N arranques el agua no baja; 0 lo desactiva.</p>
+    <button class="ghost" id="resetTimes">Restaurar tiempos de fábrica</button>
+  </section>
 
-    <section class="card">
-      <h2>Red WiFi del equipo</h2>
-      <label><span>Nombre de la red</span><input type="text" id="ssid" disabled></label>
-      <label><span>Contraseña (8–63 caracteres)</span>
-        <input type="text" id="apPassword" minlength="8" maxlength="63" autocapitalize="off"
-               autocorrect="off" spellcheck="false"></label>
-      <p class="hint">Al cambiar la contraseña el equipo reinicia su red: tendrás que volver a
-      conectarte desde el móvil con la nueva clave y abrir <b>http://192.168.4.1</b>.</p>
-    </section>
+  <section class="card">
+    <h2>Red WiFi del equipo</h2>
+    <label><span>Nombre de la red</span><input type="text" id="ssid" disabled></label>
+    <label id="lblApPassword"><span>Contraseña (8–63 caracteres)<b class="tag">modificado</b></span>
+      <input type="text" id="apPassword" minlength="8" maxlength="63" autocapitalize="off"
+             autocorrect="off" spellcheck="false"></label>
+    <p class="hint">Al cambiar la contraseña el equipo reinicia su red: tendrás que volver a
+    conectarte desde el móvil y abrir <b>http://192.168.4.1</b>. Si la olvidas, mantén pulsado el
+    botón BOOT 5 segundos con el equipo encendido y vuelve a la de fábrica (el puerto serie
+    también la imprime).</p>
+  </section>
 
-    <button class="primary" type="submit" id="save">Guardar cambios</button>
-  </form>
+  <button class="primary" id="save">Guardar cambios</button>
 
   <section class="card" style="margin-top:14px">
     <h2>Calibración en sitio</h2>
@@ -152,9 +171,23 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
       <button id="capDryBtn">Capturar como SECO</button>
       <button id="capWetBtn">Capturar como MOJADO</button>
     </div>
-    <p class="hint">Seca la sonda y captura SECO; métela en agua (hasta donde vaya a estar en
-    servicio) y captura MOJADO. Los umbrales se recalculan solos dejando la banda en el centro
-    del tramo medido.</p>
+    <p class="hint">Seca la sonda y captura SECO; métela en agua y captura MOJADO. Los umbrales se
+    recalculan solos dejando la banda en el centro del tramo medido.</p>
+  </section>
+
+  <section class="card">
+    <h2>Copias de seguridad</h2>
+    <label class="check"><input type="checkbox" id="excluirClave">
+      Excluir la contraseña del WiFi del archivo (por defecto se incluye: es tu red local)</label>
+    <button class="ghost" id="exportBtn">Exportar configuración (floodrelay-config.json)</button>
+    <hr>
+    <label><span>Importar: elige un archivo o pega el JSON</span>
+      <input type="file" id="fileInput" accept=".json,application/json"></label>
+    <textarea id="importText" rows="6" spellcheck="false"
+      placeholder='{ "schemaVersion": 1, "params": { "wetOnMv": 777, ... } }'></textarea>
+    <button class="ghost" id="importBtn">Revisar y aplicar importación</button>
+    <p class="hint">Se valida <b>todo</b> antes de aplicar nada: si un campo no cuadra, no se
+    cambia ni uno. Antes de aplicar verás el resumen de lo que cambia.</p>
   </section>
 
   <section class="card">
@@ -169,7 +202,8 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
 <script>
 (function(){
   var $ = function(id){ return document.getElementById(id); };
-  var dirty = false, timer = null;
+  var NUM_FIELDS = ['wetOnMv','dryOffMv','minOnSec','minOffSec','maxOnSec','settleSec','maxCycles'];
+  var dirty = false, timer = null, status = null;
 
   function fmt(sec){
     sec = Math.max(0, Math.round(sec));
@@ -184,16 +218,28 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
     t.textContent = msg;
     t.className = 'show' + (err ? ' err' : '');
     clearTimeout(timer);
-    timer = setTimeout(function(){ t.className = ''; }, 3600);
+    timer = setTimeout(function(){ t.className = ''; }, 4200);
   }
-  function post(url){
-    return fetch(url, {method:'POST', cache:'no-store'})
-      .then(function(r){ return r.json(); })
-      .catch(function(){ return {ok:false, error:'Sin conexión con el equipo'}; });
+  function unitOf(id){ return id.indexOf('Mv') > 0 ? ' mV' : (id === 'maxCycles' ? '' : ' s'); }
+  function cap(id){ return id.charAt(0).toUpperCase() + id.slice(1); }
+
+  function updateMarkers(){
+    if (!status) return;
+    var defaults = status.defaults;
+    NUM_FIELDS.forEach(function(id){
+      var def = defaults[id];
+      $('def' + cap(id)).textContent = 'por defecto: ' + def + unitOf(id);
+      var current = parseInt($(id).value, 10);
+      var changed = !isNaN(current) && current !== def;
+      $('lbl' + cap(id)).className = changed ? 'modified' : '';
+    });
   }
+
   function render(d){
-    $('ssidHead').textContent = d.ssid || '—';
-    $('ssid').value = d.ssid || '';
+    status = d;
+    $('ssidHead').textContent = d.device || '—';
+    $('fwHead').textContent = d.fw || '—';
+    $('ssid').value = d.device || '';
     $('mv').textContent = d.mv;
     $('pump').textContent = d.pumpOn ? 'ENCENDIDA' : 'apagada';
     $('run').textContent = d.pumpOn ? fmt(d.runSec) : '—';
@@ -217,32 +263,25 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
 
     var warn = $('warn'), msg = '';
     if (d.stateCode === 5) msg = 'Lectura inválida: la sonda está desconectada o el cable está roto. La bomba queda apagada hasta que la lectura vuelva al rango normal.';
-    else if (d.stateCode === 3) msg = 'Corte de seguridad: la bomba ha estado encendida el máximo permitido. Hasta que la sonda lea seco no vuelve a arrancar. Revisa que la bomba tenga agua.';
-    else if (d.stateCode === 4) msg = 'Límite de ciclos alcanzado: el agua no baja con ' + d.cycles + ' arranques. Revisa la bomba o la fuga; no se vuelve a arrancar hasta leer seco.';
+    else if (d.stateCode === 3) msg = 'Corte de seguridad: la bomba ha estado encendida el máximo permitido. Hasta que la sonda lea seco no vuelve a arrancar.';
+    else if (d.stateCode === 4) msg = 'Límite de ciclos alcanzado: el agua no baja con ' + d.cycles + ' arranques. Revisa la bomba o la fuga.';
     warn.textContent = msg;
     warn.className = 'warn' + (msg ? ' show' : '');
 
     $('btnAuto').className = d.modeCode === 0 ? 'sel' : '';
     $('btnOn').className = d.modeCode === 1 ? 'sel' : '';
     $('btnOff').className = d.modeCode === 2 ? 'sel' : '';
-    if (d.modeCode === 0) {
-      $('modeHint').innerHTML = 'Automático: manda la sonda. Los forzados son para probar y <b>caducan solos a los 10 minutos</b>.';
-    } else {
-      $('modeHint').innerHTML = '<b>' + d.mode + '</b>: vuelve a Automático en ' +
-        fmt(d.forceRemainingSec) + '.';
-    }
+    $('modeHint').innerHTML = (d.modeCode === 0)
+      ? 'Automático: manda la sonda. Los forzados son para probar y <b>caducan solos a los 10 minutos</b>.'
+      : '<b>' + d.mode + '</b>: vuelve a Automático en ' + fmt(d.forceRemainingSec) + '.';
 
     if (!dirty) {
-      $('wetOnMv').value = d.config.wetOnMv;
-      $('dryOffMv').value = d.config.dryOffMv;
-      $('minOnSec').value = d.config.minOnSec;
-      $('minOffSec').value = d.config.minOffSec;
-      $('maxOnSec').value = d.config.maxOnSec;
-      $('settleSec').value = d.config.settleSec;
-      $('maxCycles').value = d.config.maxCycles;
+      NUM_FIELDS.forEach(function(id){ $(id).value = d.config[id]; });
       if (document.activeElement !== $('apPassword')) $('apPassword').value = d.config.apPassword;
+      updateMarkers();
     }
   }
+
   function poll(){
     fetch('/api/status', {cache:'no-store'})
       .then(function(r){ return r.json(); })
@@ -254,40 +293,131 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
       .then(function(){ setTimeout(poll, 1000); });
   }
 
-  ['wetOnMv','dryOffMv','minOnSec','minOffSec','maxOnSec','settleSec','maxCycles','apPassword']
-    .forEach(function(id){ $(id).addEventListener('input', function(){ dirty = true; }); });
-
-  $('cfg').addEventListener('submit', function(ev){
-    ev.preventDefault();
-    var body = new URLSearchParams({
-      wetOnMv: $('wetOnMv').value, dryOffMv: $('dryOffMv').value,
-      minOnSec: $('minOnSec').value, minOffSec: $('minOffSec').value,
-      maxOnSec: $('maxOnSec').value, settleSec: $('settleSec').value,
-      maxCycles: $('maxCycles').value, apPassword: $('apPassword').value
+  NUM_FIELDS.concat(['apPassword']).forEach(function(id){
+    $(id).addEventListener('input', function(){
+      dirty = true;
+      updateMarkers();
     });
-    fetch('/api/config', {method:'POST', cache:'no-store',
-        headers:{'Content-Type':'application/x-www-form-urlencoded'}, body: body.toString()})
-      .then(function(r){ return r.json(); })
-      .then(function(d){
-        if (d.ok) {
-          dirty = false;
-          toast(d.passwordChanged ? 'Guardado. La red WiFi se reinicia: reconéctate con la nueva contraseña.' : 'Guardado', false);
-        } else {
-          toast(d.error || 'No se pudo guardar', true);
-        }
-      })
-      .catch(function(){ toast('Sin conexión con el equipo', true); });
   });
 
-  $('btnAuto').onclick = function(){ post('/api/mode?mode=auto').then(function(d){ toast(d.ok ? 'Modo automático' : d.error, !d.ok); }); };
-  $('btnOn').onclick = function(){ post('/api/mode?mode=on').then(function(d){ toast(d.ok ? 'Bomba forzada: caduca en 10 min' : d.error, !d.ok); }); };
-  $('btnOff').onclick = function(){ post('/api/mode?mode=off').then(function(d){ toast(d.ok ? 'Bomba forzada a apagado: caduca en 10 min' : d.error, !d.ok); }); };
-  $('capDryBtn').onclick = function(){ post('/api/calibrate?point=dry').then(function(d){ toast(d.ok ? 'Captura SECO solicitada' : d.error, !d.ok); }); };
-  $('capWetBtn').onclick = function(){ post('/api/calibrate?point=wet').then(function(d){ toast(d.ok ? 'Captura MOJADO solicitada' : d.error, !d.ok); }); };
-  $('factoryBtn').onclick = function(){
-    if (!confirm('¿Restaurar valores de fábrica? Se borran la calibración y los umbrales/tiempos configurados. La contraseña del WiFi no cambia.')) return;
-    post('/api/factory').then(function(d){ toast(d.ok ? 'Valores de fábrica restaurados' : d.error, !d.ok); });
+  function currentDoc(overrides){
+    var params = {};
+    NUM_FIELDS.forEach(function(id){ params[id] = parseInt($(id).value, 10); });
+    params.apPassword = $('apPassword').value;
+    if (overrides) {
+      Object.keys(overrides).forEach(function(k){ params[k] = overrides[k]; });
+    }
+    return {
+      schemaVersion: 1,
+      device: status ? status.device : '',
+      firmware: status ? status.fw : '',
+      params: params
+    };
+  }
+
+  function putDoc(doc, dryRun){
+    var url = '/api/config' + (dryRun ? '?dryRun=1' : '');
+    return fetch(url, {method:'PUT', cache:'no-store',
+        headers:{'Content-Type':'application/json'}, body: JSON.stringify(doc)})
+      .then(function(r){ return r.json(); })
+      .catch(function(){ return {ok:false, error:'Sin conexión con el equipo'}; });
+  }
+
+  function summary(changes){
+    return changes.map(function(c){
+      if (c.kind === 7) return '• ' + c.label + ': cambia (el WiFi se reinicia)';
+      if (c.kind === 8) return '• ' + c.label + ': capturas nuevas';
+      var unit = c.unit ? ' ' + c.unit : '';
+      return '• ' + c.label + ': ' + c.from + unit + ' → ' + c.to + unit;
+    }).join('\n');
+  }
+
+  function applyDoc(doc, intro){
+    return putDoc(doc, true).then(function(check){
+      if (!check.ok) { toast(check.error || 'La configuración no es válida', true); return; }
+      if (!check.changes.length) { toast('No hay nada que cambiar'); return; }
+      var text = intro + '\n\n' + summary(check.changes);
+      if (check.passwordChanged) text += '\n\nOjo: cambia la contraseña del WiFi, tendrás que reconectar el móvil.';
+      if (!window.confirm(text)) return;
+      return putDoc(doc, false).then(function(res){
+        if (!res.ok) { toast(res.error || 'No se pudo aplicar', true); return; }
+        dirty = false;
+        toast(res.passwordChanged
+          ? 'Guardado. La red WiFi se reinicia: reconéctate con la nueva contraseña.'
+          : 'Guardado (' + res.applied + ' cambios)');
+      });
+    });
+  }
+
+  $('save').onclick = function(){
+    applyDoc(currentDoc(), '¿Guardar estos valores?');
   };
+
+  $('resetThresholds').onclick = function(){
+    if (!status) return;
+    var d = status.defaults;
+    applyDoc(currentDoc({wetOnMv: d.wetOnMv, dryOffMv: d.dryOffMv}),
+             '¿Restaurar los umbrales de fábrica?');
+  };
+
+  $('resetTimes').onclick = function(){
+    if (!status) return;
+    var d = status.defaults;
+    applyDoc(currentDoc({minOnSec: d.minOnSec, minOffSec: d.minOffSec, maxOnSec: d.maxOnSec,
+                         settleSec: d.settleSec, maxCycles: d.maxCycles}),
+             '¿Restaurar los tiempos y límites de fábrica?');
+  };
+
+  $('exportBtn').onclick = function(){
+    var url = '/api/config' + ($('excluirClave').checked ? '?redact=1' : '');
+    fetch(url, {cache:'no-store'})
+      .then(function(r){ return r.text(); })
+      .then(function(text){
+        var blob = new Blob([text], {type:'application/json'});
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'floodrelay-config.json';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+        toast('Archivo exportado');
+      })
+      .catch(function(){ toast('Sin conexión con el equipo', true); });
+  };
+
+  $('fileInput').onchange = function(ev){
+    var file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function(){ $('importText').value = reader.result; toast('Archivo cargado: revisa y aplica'); };
+    reader.onerror = function(){ toast('No se pudo leer el archivo', true); };
+    reader.readAsText(file);
+  };
+
+  $('importBtn').onclick = function(){
+    var text = $('importText').value.trim();
+    if (!text) { toast('Elige un archivo o pega el JSON', true); return; }
+    var doc;
+    try { doc = JSON.parse(text); } catch (e) { toast('El texto no es JSON válido', true); return; }
+    applyDoc(doc, '¿Aplicar esta configuración importada?');
+  };
+
+  $('btnAuto').onclick = function(){ post('/api/mode?mode=auto', 'Modo automático'); };
+  $('btnOn').onclick = function(){ post('/api/mode?mode=on', 'Bomba forzada: caduca en 10 min'); };
+  $('btnOff').onclick = function(){ post('/api/mode?mode=off', 'Bomba forzada a apagado: caduca en 10 min'); };
+  $('capDryBtn').onclick = function(){ post('/api/calibrate?point=dry', 'Captura SECO solicitada'); };
+  $('capWetBtn').onclick = function(){ post('/api/calibrate?point=wet', 'Captura MOJADO solicitada'); };
+  $('factoryBtn').onclick = function(){
+    if (!window.confirm('¿Restaurar valores de fábrica? Se borran la calibración y los umbrales/tiempos configurados. La contraseña del WiFi no cambia.')) return;
+    post('/api/factory', 'Valores de fábrica restaurados');
+  };
+
+  function post(url, okMessage){
+    fetch(url, {method:'POST', cache:'no-store'})
+      .then(function(r){ return r.json(); })
+      .then(function(d){ toast(d.ok ? okMessage : (d.error || 'No se pudo'), !d.ok); })
+      .catch(function(){ toast('Sin conexión con el equipo', true); });
+  }
 
   poll();
 })();

@@ -8,6 +8,7 @@
 
 #include "app_state.h"
 #include "flood_config.h"
+#include "flood_config_json.h"
 #include "flood_params.h"
 #include "flood_text.h"
 #include "settings_store.h"
@@ -34,6 +35,62 @@ String jsonEscaped(const char* text) {
   return out;
 }
 
+// Objeto "params" tal y como lo ve la pagina (tiempos en segundos).
+void appendParamsJson(String& body, const FloodParams& params, bool includePassword) {
+  body += F("{\"wetOnMv\":");
+  body += static_cast<unsigned long>(params.wetOnMv);
+  body += F(",\"dryOffMv\":");
+  body += static_cast<unsigned long>(params.dryOffMv);
+  body += F(",\"minOnSec\":");
+  body += static_cast<unsigned long>(params.minOnMs / 1000UL);
+  body += F(",\"minOffSec\":");
+  body += static_cast<unsigned long>(params.minOffMs / 1000UL);
+  body += F(",\"maxOnSec\":");
+  body += static_cast<unsigned long>(params.maxOnMs / 1000UL);
+  body += F(",\"settleSec\":");
+  body += static_cast<unsigned long>(params.settleMs / 1000UL);
+  body += F(",\"maxCycles\":");
+  body += static_cast<unsigned>(params.maxCycles);
+  if (includePassword) {
+    body += F(",\"apPassword\":\"");
+    body += jsonEscaped(params.apPassword);
+    body += '"';
+  }
+  body += '}';
+}
+
+// Foto del equipo (bajo mutex).
+struct Snapshot {
+  FloodParams params;
+  FloodTelemetry telemetry;
+  uint32_t dryCaptureMv = 0;
+  uint32_t wetCaptureMv = 0;
+  bool calibrated = false;
+  char ssid[sizeof(g_app.ssid)] = {0};
+  char ip[sizeof(g_app.ip)] = {0};
+  bool apUp = false;
+  uint8_t apClients = 0;
+};
+
+bool takeSnapshot(Snapshot& snapshot) {
+  if (!appLock(200)) return false;
+  snapshot.params = g_app.config.current();
+  snapshot.telemetry = g_app.telemetry.snapshot();
+  snapshot.dryCaptureMv = g_app.dryCaptureMv;
+  snapshot.wetCaptureMv = g_app.wetCaptureMv;
+  snapshot.calibrated = g_app.calibrated;
+  strncpy(snapshot.ssid, g_app.ssid, sizeof(snapshot.ssid) - 1);
+  strncpy(snapshot.ip, g_app.ip, sizeof(snapshot.ip) - 1);
+  snapshot.apUp = g_app.apUp;
+  snapshot.apClients = g_app.apClients;
+  appUnlock();
+  return true;
+}
+
+void sendBusy() {
+  sendJson(503, F("{\"ok\":false,\"error\":\"equipo ocupado, reintenta\"}"));
+}
+
 // ------------------------------------------------------------- rutas HTTP
 
 void handleRoot() {
@@ -42,29 +99,17 @@ void handleRoot() {
 }
 
 void handleStatus() {
-  FloodTelemetry telemetry;
-  FloodParams params;
-  char ssid[33];
-  char ip[16];
-  if (!appLock(100)) {
-    sendJson(503, F("{\"error\":\"equipo ocupado, reintenta\"}"));
+  Snapshot snapshot;
+  if (!takeSnapshot(snapshot)) {
+    sendBusy();
     return;
   }
-  telemetry = g_app.telemetry.snapshot();
-  params = g_app.config.current();
-  strncpy(ssid, g_app.ssid, sizeof(ssid) - 1);
-  ssid[sizeof(ssid) - 1] = '\0';
-  strncpy(ip, g_app.ip, sizeof(ip) - 1);
-  ip[sizeof(ip) - 1] = '\0';
-  const bool apUp = g_app.apUp;
-  const uint8_t clients = g_app.apClients;
-  appUnlock();
+  const FloodStatus& st = snapshot.telemetry.status;
 
-  const FloodStatus& st = telemetry.status;
   String body;
-  body.reserve(1100);
+  body.reserve(1400);
   body += F("{\"mv\":");
-  body += static_cast<unsigned long>(telemetry.moistureMv);
+  body += static_cast<unsigned long>(snapshot.telemetry.moistureMv);
   body += F(",\"valid\":");
   body += st.readingValid ? F("true") : F("false");
   body += F(",\"state\":\"");
@@ -92,91 +137,148 @@ void handleStatus() {
   body += F(",\"reason\":\"");
   body += jsonEscaped(floodReasonText(st.reason));
   body += F("\",\"uptimeSec\":");
-  body += static_cast<unsigned long>(telemetry.uptimeMs / 1000);
+  body += static_cast<unsigned long>(snapshot.telemetry.uptimeMs / 1000);
   body += F(",\"dryCaptureMv\":");
-  body += static_cast<unsigned long>(telemetry.dryCaptureMv);
+  body += static_cast<unsigned long>(snapshot.dryCaptureMv);
   body += F(",\"wetCaptureMv\":");
-  body += static_cast<unsigned long>(telemetry.wetCaptureMv);
+  body += static_cast<unsigned long>(snapshot.wetCaptureMv);
   body += F(",\"calibrated\":");
-  body += telemetry.calibrated ? F("true") : F("false");
+  body += snapshot.calibrated ? F("true") : F("false");
   body += F(",\"apUp\":");
-  body += apUp ? F("true") : F("false");
+  body += snapshot.apUp ? F("true") : F("false");
   body += F(",\"apClients\":");
-  body += static_cast<unsigned>(clients);
-  body += F(",\"ssid\":\"");
-  body += jsonEscaped(ssid);
+  body += static_cast<unsigned>(snapshot.apClients);
+  body += F(",\"device\":\"");
+  body += jsonEscaped(snapshot.ssid);
+  body += F("\",\"ssid\":\"");
+  body += jsonEscaped(snapshot.ssid);
   body += F("\",\"ip\":\"");
-  body += jsonEscaped(ip);
-  body += F("\",\"config\":{\"wetOnMv\":");
-  body += static_cast<unsigned long>(params.wetOnMv);
-  body += F(",\"dryOffMv\":");
-  body += static_cast<unsigned long>(params.dryOffMv);
-  body += F(",\"minOnSec\":");
-  body += static_cast<unsigned long>(params.minOnMs / 1000);
-  body += F(",\"minOffSec\":");
-  body += static_cast<unsigned long>(params.minOffMs / 1000);
-  body += F(",\"maxOnSec\":");
-  body += static_cast<unsigned long>(params.maxOnMs / 1000);
-  body += F(",\"settleSec\":");
-  body += static_cast<unsigned long>(params.settleMs / 1000);
-  body += F(",\"maxCycles\":");
-  body += static_cast<unsigned>(params.maxCycles);
-  body += F(",\"apPassword\":\"");
-  body += jsonEscaped(params.apPassword);
-  body += F("\"}}");
+  body += jsonEscaped(snapshot.ip);
+  body += F("\",\"fw\":\"");
+  body += F(FLOOD_FW_VERSION);
+  body += F("\",\"config\":");
+  appendParamsJson(body, snapshot.params, true);
+  body += F(",\"defaults\":");
+  appendParamsJson(body, floodFactoryParams(), false);
+  body += '}';
   sendJson(200, body);
 }
 
-void handleConfig() {
-  FloodParams params;
-  if (!appLock(200)) {
-    sendJson(503, F("{\"ok\":false,\"error\":\"equipo ocupado, reintenta\"}"));
+// Documento de configuracion completo: el mismo que se exporta a archivo.
+void handleConfigGet() {
+  Snapshot snapshot;
+  if (!takeSnapshot(snapshot)) {
+    sendBusy();
     return;
   }
-  params = g_app.config.current();
+  FloodConfigDoc doc;
+  floodConfigDocBuild(doc, snapshot.params, snapshot.dryCaptureMv, snapshot.wetCaptureMv,
+                      snapshot.calibrated);
+  strncpy(doc.device, snapshot.ssid, sizeof(doc.device) - 1);
+  strncpy(doc.firmware, FLOOD_FW_VERSION, sizeof(doc.firmware) - 1);
+
+  const bool redact = server.hasArg("redact") && server.arg("redact") != "0";
+  char buffer[768];
+  const size_t needed = floodConfigToJson(doc, !redact, buffer, sizeof(buffer));
+  if (needed >= sizeof(buffer)) {
+    sendJson(500, F("{\"ok\":false,\"error\":\"no cabe el documento\"}"));
+    return;
+  }
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json; charset=utf-8", buffer);
+}
+
+// PUT /api/config            -> aplica el documento
+// PUT /api/config?dryRun=1   -> solo valida y resume los cambios
+void handleConfigPut() {
+  Snapshot snapshot;
+  if (!takeSnapshot(snapshot)) {
+    sendBusy();
+    return;
+  }
+
+  FloodConfigDoc current;
+  floodConfigDocBuild(current, snapshot.params, snapshot.dryCaptureMv, snapshot.wetCaptureMv,
+                      snapshot.calibrated);
+  strncpy(current.device, snapshot.ssid, sizeof(current.device) - 1);
+  strncpy(current.firmware, FLOOD_FW_VERSION, sizeof(current.firmware) - 1);
+
+  const String body = server.arg("plain");
+  FloodConfigDoc incoming = current;
+  FloodConfigError err;
+  if (!floodConfigFromJson(body.c_str(), body.length(), incoming, err)) {
+    char message[FLOOD_CONFIG_ERROR_TEXT];
+    floodConfigErrorText(err, message, sizeof(message));
+    String json = F("{\"ok\":false,\"field\":");
+    json += static_cast<int>(err.code);
+    json += F(",\"error\":\"");
+    json += jsonEscaped(message);
+    json += F("\"}");
+    sendJson(400, json);
+    return;
+  }
+
+  // Lo que el documento no trae se conserva (contraseña y calibración).
+  if (!incoming.hasPassword) {
+    strncpy(incoming.params.apPassword, current.params.apPassword,
+            sizeof(incoming.params.apPassword));
+  }
+  if (!incoming.hasCalibration) {
+    incoming.dryCaptureMv = current.dryCaptureMv;
+    incoming.wetCaptureMv = current.wetCaptureMv;
+    incoming.calibrated = current.calibrated;
+  }
+
+  const bool passwordChanged =
+      strcmp(current.params.apPassword, incoming.params.apPassword) != 0;
+
+  FloodConfigChange changes[9];
+  const size_t changeCount = floodConfigDiff(current, incoming, changes, 9);
+
+  if (server.hasArg("dryRun")) {
+    String json = F("{\"ok\":true,\"dryRun\":true,\"passwordChanged\":");
+    json += passwordChanged ? F("true") : F("false");
+    json += F(",\"changes\":[");
+    for (size_t i = 0; i < changeCount && i < 9; ++i) {
+      if (i > 0) json += ',';
+      json += F("{\"kind\":");
+      json += static_cast<int>(changes[i].field);
+      json += F(",\"label\":\"");
+      json += jsonEscaped(floodConfigFieldLabel(changes[i].field));
+      json += F("\",\"unit\":\"");
+      json += jsonEscaped(floodConfigFieldUnit(changes[i].field));
+      json += F("\",\"from\":");
+      json += static_cast<unsigned long>(changes[i].fromValue);
+      json += F(",\"to\":");
+      json += static_cast<unsigned long>(changes[i].toValue);
+      json += '}';
+    }
+    json += F("]}");
+    sendJson(200, json);
+    return;
+  }
+
+  if (!appLock(300)) {
+    sendBusy();
+    return;
+  }
+  g_app.config.publish(incoming.params);
+  if (incoming.hasCalibration) {
+    g_app.dryCaptureMv = incoming.dryCaptureMv;
+    g_app.wetCaptureMv = incoming.wetCaptureMv;
+    g_app.calibrated = incoming.calibrated;
+    g_app.persistRequest |= FLOOD_PERSIST_CALIBRATION;
+  }
+  g_app.persistRequest |= FLOOD_PERSIST_PARAMS;
+  if (passwordChanged) g_app.pendingApRestart = true;
   appUnlock();
 
-  char previousPassword[sizeof(params.apPassword)];
-  strncpy(previousPassword, params.apPassword, sizeof(previousPassword));
-  previousPassword[sizeof(previousPassword) - 1] = '\0';
-
-  params.wetOnMv = static_cast<uint32_t>(server.arg("wetOnMv").toInt());
-  params.dryOffMv = static_cast<uint32_t>(server.arg("dryOffMv").toInt());
-  params.minOnMs = static_cast<uint32_t>(server.arg("minOnSec").toInt()) * 1000UL;
-  params.minOffMs = static_cast<uint32_t>(server.arg("minOffSec").toInt()) * 1000UL;
-  params.maxOnMs = static_cast<uint32_t>(server.arg("maxOnSec").toInt()) * 1000UL;
-  params.settleMs = static_cast<uint32_t>(server.arg("settleSec").toInt()) * 1000UL;
-  params.maxCycles = static_cast<uint16_t>(server.arg("maxCycles").toInt());
-
-  const String password = server.arg("apPassword");
-  if (password.length() > 0) {
-    strncpy(params.apPassword, password.c_str(), sizeof(params.apPassword) - 1);
-    params.apPassword[sizeof(params.apPassword) - 1] = '\0';
-  }
-
-  FloodParamError err;
-  if (!floodValidateParams(params, err)) {
-    String body = F("{\"ok\":false,\"field\":");
-    body += static_cast<int>(err.field);
-    body += F(",\"error\":\"");
-    body += jsonEscaped(floodParamErrorMessage(err));
-    body += F("\"}");
-    sendJson(400, body);
-    return;
-  }
-
-  const bool passwordChanged = strcmp(previousPassword, params.apPassword) != 0;
-  if (appLock(200)) {
-    g_app.config.publish(params);
-    g_app.persistRequest |= FLOOD_PERSIST_PARAMS;
-    if (passwordChanged) g_app.pendingApRestart = true;
-    appUnlock();
-  }
-
-  String body = F("{\"ok\":true,\"passwordChanged\":");
-  body += passwordChanged ? F("true") : F("false");
-  body += F("}");
-  sendJson(200, body);
+  String json = F("{\"ok\":true,\"applied\":");
+  json += static_cast<unsigned>(changeCount);
+  json += F(",\"passwordChanged\":");
+  json += passwordChanged ? F("true") : F("false");
+  json += '}';
+  sendJson(200, json);
 }
 
 void handleCalibrate() {
@@ -340,7 +442,8 @@ void webStart(const char* ssid, const char* password) {
 
   server.on("/", HTTP_GET, handleRoot);
   server.on("/api/status", HTTP_GET, handleStatus);
-  server.on("/api/config", HTTP_POST, handleConfig);
+  server.on("/api/config", HTTP_GET, handleConfigGet);
+  server.on("/api/config", HTTP_PUT, handleConfigPut);
   server.on("/api/calibrate", HTTP_POST, handleCalibrate);
   server.on("/api/mode", HTTP_POST, handleMode);
   server.on("/api/factory", HTTP_POST, handleFactory);

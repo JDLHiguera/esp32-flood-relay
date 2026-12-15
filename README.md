@@ -141,7 +141,15 @@ para poder recuperarlos si un día no encuentras la red.
 | **Tiempos y límites** | Mínimo encendida, mínimo apagada, máximo encendida, espera de asentamiento y límite de ciclos. |
 | **Red WiFi** | Nombre (fijo) y contraseña del AP. |
 | **Calibración en sitio** | Lectura actual + botones "capturar seco" y "capturar mojado". |
+| **Copias de seguridad** | Exportar/importar la configuración completa en JSON. |
 | **Valores de fábrica** | Devuelve umbrales y tiempos a fábrica y borra la calibración (la contraseña del WiFi no cambia). |
+
+Cada campo muestra debajo **su valor de fábrica** ("por defecto: 8 s") y se marca como
+*modificado* cuando el valor actual difiere. Esos valores salen de `floodFactoryParams()`
+en `flood_core`: hay una sola fuente de verdad, no están duplicados en el HTML.
+
+Los botones **Restaurar umbrales** y **Restaurar tiempos** devuelven solo esa sección a
+fábrica: no tocan la calibración ni la contraseña del WiFi.
 
 ### Parámetros: rangos y valores por defecto
 
@@ -182,6 +190,53 @@ arrancar hasta que cambies de modo.
 Una captura se **rechaza** si la separación con la otra es menor de 400 mV o si
 queda invertida (seco debe leer más que mojado): así no se puede dejar el equipo
 con una calibración que haría oscilar el relé.
+
+### Copias de seguridad: exportar e importar
+
+- **Exportar** descarga `floodrelay-config.json` con el documento completo: umbrales, tiempos,
+  límite de ciclos, SSID, contraseña del AP y las capturas de calibración, más `schemaVersion`,
+  `device` y `firmware` para saber de dónde viene. Hay una casilla para **excluir la
+  contraseña del WiFi** (desmarcada por defecto: es tu red local).
+- **Importar** acepta el archivo o el JSON pegado en el cuadro de texto. Se valida **todo**
+  antes de aplicar nada: se rechazan campos desconocidos, tipos erróneos, valores fuera de
+  rango, relaciones inválidas (seco debe superar a mojado en más de 100 mV, máximo encendida
+  mayor que mínimo encendida), `schemaVersion` desconocida y calibraciones imposibles. Un
+  archivo inválido **no deja la configuración a medias**: o se aplica entero o no se aplica.
+- Antes de aplicar verás un **resumen de los cambios** con los valores actuales y los nuevos,
+  y hay que confirmar. Si cambia la contraseña del WiFi, el aviso incluye que hay que
+  reconectar el móvil.
+
+### Formato del documento y API
+
+El archivo, la API y la interfaz usan **el mismo documento JSON** (una sola serialización, en
+`lib/flood_core/src/flood_config_json.cpp`):
+
+```json
+{
+  "schemaVersion": 1,
+  "device": "FloodRelay-E874",
+  "firmware": "1.1.0",
+  "params": {
+    "wetOnMv": 777, "dryOffMv": 1623,
+    "minOnSec": 8, "minOffSec": 20, "maxOnSec": 120, "settleSec": 5,
+    "maxCycles": 0,
+    "apSsid": "FloodRelay-E874",
+    "apPassword": "AguaFuera2026"
+  },
+  "calibration": { "dryMv": 2259, "wetMv": 142 }
+}
+```
+
+| Método | Ruta | Qué hace |
+| --- | --- | --- |
+| `GET` | `/api/status` | Estado en vivo + configuración actual + valores de fábrica (`defaults`) |
+| `GET` | `/api/config` | Documento de configuración completo (con `?redact=1`, sin contraseña) |
+| `PUT` | `/api/config` | Valida y aplica el documento. Con `?dryRun=1` solo valida y devuelve el resumen de cambios |
+| `POST` | `/api/calibrate?point=dry\|wet` | Encola una captura de calibración |
+| `POST` | `/api/mode?mode=auto\|on\|off` | Cambia el modo de la bomba |
+| `POST` | `/api/factory` | Restaura los valores de fábrica |
+
+Si el documento no trae `apPassword` o `calibration`, se conservan los valores actuales.
 
 ### Seguridad de la red
 
