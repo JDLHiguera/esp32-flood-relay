@@ -100,6 +100,7 @@ class Sim {
   const std::vector<Interval>& onIntervals() const { return onIntervals_; }
   uint32_t transitions() const { return transitions_; }
   uint32_t now() const { return now_; }
+  uint32_t openStart() const { return onStart_; }  // inicio de la marcha abierta
 
  private:
   FloodController controller_;
@@ -206,10 +207,12 @@ void test_min_off_delays_restart() {
   sim.run(DRY_MV, 6000);  // para (MIN_ON cumplido) y espera MIN_OFF
   TEST_ASSERT_FALSE(sim.status().pumpOn);
 
-  sim.run(WET_MV, 30000);  // el agua vuelve enseguida
-  TEST_ASSERT_EQUAL(2u, sim.onIntervals().size());
+  sim.run(WET_MV, 6000);  // el agua vuelve enseguida (menos de MAX_ON)
+  TEST_ASSERT_TRUE(sim.status().pumpOn);
+  TEST_ASSERT_EQUAL_UINT16(2, sim.status().cycles);
+  TEST_ASSERT_EQUAL(1u, sim.onIntervals().size());  // la 2a marcha sigue abierta
 
-  const uint32_t offMs = sim.onIntervals()[1].start - sim.onIntervals()[0].end;
+  const uint32_t offMs = sim.openStart() - sim.onIntervals()[0].end;
   TEST_ASSERT_GREATER_OR_EQUAL_UINT32(s.minOffMs, offMs);
 }
 
@@ -217,28 +220,29 @@ void test_min_off_delays_restart() {
 // MAX_ON (proteccion de marcha en seco)
 // ---------------------------------------------------------------------------
 
-void test_max_on_cuts_pump_and_requires_dry_to_rearm() {
+void test_max_on_ends_cycle_and_retries_while_wet() {
+  // MAX_ON en modo automatico cierra el ciclo: descansa MIN_OFF y reintenta.
   FloodSettings s = testSettings();
   Sim sim(s);
 
-  sim.run(WET_MV, 60000);  // mojado permanente: la bomba no puede seguir
-  TEST_ASSERT_EQUAL(1u, sim.onIntervals().size());
-  const uint32_t onMs = intervalLength(sim.onIntervals()[0]);
-  TEST_ASSERT_GREATER_OR_EQUAL_UINT32(s.maxOnMs, onMs);
-  TEST_ASSERT_LESS_OR_EQUAL_UINT32(s.maxOnMs + 5 * DT_MS, onMs);
+  sim.run(WET_MV, s.maxOnMs + 200);
   TEST_ASSERT_FALSE(sim.status().pumpOn);
-  TEST_ASSERT_EQUAL(asInt(FloodState::FaultLock), asInt(sim.status().state));
-
-  sim.run(WET_MV, 120000);  // sigue mojada: no rearranca
+  TEST_ASSERT_EQUAL(asInt(FloodReason::MaxOnCycleEnd), asInt(sim.status().reason));
+  TEST_ASSERT_EQUAL_UINT16(1, sim.status().cycles);
   TEST_ASSERT_EQUAL(1u, sim.onIntervals().size());
+  TEST_ASSERT_GREATER_OR_EQUAL_UINT32(s.maxOnMs, intervalLength(sim.onIntervals()[0]));
+  TEST_ASSERT_LESS_OR_EQUAL_UINT32(s.maxOnMs + 5 * DT_MS, intervalLength(sim.onIntervals()[0]));
 
-  sim.run(DRY_MV, 3000);  // lectura seca sostenida: se rearma
-  TEST_ASSERT_EQUAL(asInt(FloodState::Idle), asInt(sim.status().state));
-  TEST_ASSERT_EQUAL(asInt(FloodReason::Rearmed), asInt(sim.status().reason));
+  // El descanso respeta MIN_OFF como minimo.
+  sim.run(WET_MV, s.minOffMs / 2);
+  TEST_ASSERT_FALSE(sim.status().pumpOn);
+  TEST_ASSERT_GREATER_THAN_UINT32(0, sim.status().offRemainingMs);
 
-  sim.run(WET_MV, 500);  // vuelve el agua: arranca otra vez
+  sim.run(WET_MV, s.minOffMs + s.settleMs + 500);
   TEST_ASSERT_TRUE(sim.status().pumpOn);
-  TEST_ASSERT_EQUAL(asInt(FloodReason::StartedWet), asInt(sim.status().reason));
+  TEST_ASSERT_EQUAL_UINT16(2, sim.status().cycles);
+  const uint32_t offMs = sim.onIntervals()[1].start - sim.onIntervals()[0].end;
+  TEST_ASSERT_GREATER_OR_EQUAL_UINT32(s.minOffMs, offMs);
 }
 
 // ---------------------------------------------------------------------------
@@ -284,11 +288,12 @@ void test_millis_rollover_does_not_break_timers() {
   Sim sim(s, 0xFFFFFF00u);  // arranca ~250 ms antes del desbordamiento
 
   sim.run(WET_MV, 30000);
-  TEST_ASSERT_EQUAL(1u, sim.onIntervals().size());
+  TEST_ASSERT_FALSE(sim.onIntervals().empty());
   const uint32_t onMs = intervalLength(sim.onIntervals()[0]);
   TEST_ASSERT_GREATER_OR_EQUAL_UINT32(s.maxOnMs, onMs);
   TEST_ASSERT_LESS_OR_EQUAL_UINT32(s.maxOnMs + 5 * DT_MS, onMs);
-  TEST_ASSERT_FALSE(sim.status().pumpOn);
+  // El temporizador no se rompe al desbordar: sigue contando ciclos.
+  TEST_ASSERT_GREATER_OR_EQUAL_UINT16(2, sim.status().cycles);
 }
 
 // ---------------------------------------------------------------------------
@@ -320,6 +325,31 @@ void test_cycle_limit_stops_pump_and_requires_dry() {
   sim.run(DRY_MV, 5000);
   TEST_ASSERT_EQUAL(asInt(FloodState::Idle), asInt(sim.status().state));
   sim.run(WET_MV, 3000);
+  TEST_ASSERT_EQUAL(asInt(FloodState::CycleLock), asInt(sim.status().state));
+  TEST_ASSERT_EQUAL(2u, sim.onIntervals().size());
+}
+
+
+void test_cycle_limit_with_sustained_wet_stops_and_rearms_on_dry() {
+  FloodSettings s = testSettings();
+  s.maxCycles = 2;
+  Sim sim(s);
+
+  // Mojado permanente: dos tandas de achique y parada definitiva, sin freir el
+  // motor y sin rendirse antes de tiempo.
+  sim.run(WET_MV, 60000);
+  TEST_ASSERT_EQUAL(2u, sim.onIntervals().size());
+  TEST_ASSERT_FALSE(sim.status().pumpOn);
+  TEST_ASSERT_EQUAL(asInt(FloodState::CycleLock), asInt(sim.status().state));
+  TEST_ASSERT_EQUAL(asInt(FloodReason::CycleLimit), asInt(sim.status().reason));
+
+  sim.run(WET_MV, 30000);  // sigue mojado: no arranca
+  TEST_ASSERT_EQUAL(2u, sim.onIntervals().size());
+
+  sim.run(DRY_MV, 5000);  // seco sostenido: se rearma
+  TEST_ASSERT_EQUAL(asInt(FloodState::Idle), asInt(sim.status().state));
+
+  sim.run(WET_MV, 3000);  // sin ciclos disponibles, vuelve a bloquearse
   TEST_ASSERT_EQUAL(asInt(FloodState::CycleLock), asInt(sim.status().state));
   TEST_ASSERT_EQUAL(2u, sim.onIntervals().size());
 }
@@ -399,8 +429,18 @@ void test_invalid_reading_cuts_pump_and_recovers() {
   TEST_ASSERT_EQUAL(asInt(FloodState::Invalid), asInt(sim.status().state));
   TEST_ASSERT_EQUAL(asInt(FloodReason::ReadingInvalid), asInt(sim.status().reason));
 
-  sim.run(WET_MV, 6000);  // vuelve la lectura buena: recupera y rearranca
+  // Vuelve la lectura buena: sigue bloqueado. Un fallo de sonda no es un
+  // ciclo, asi que hay que leer seco de forma sostenida para rearmar.
+  sim.run(WET_MV, 6000);
   TEST_ASSERT_TRUE(sim.status().readingValid);
+  TEST_ASSERT_FALSE(sim.status().pumpOn);
+  TEST_ASSERT_EQUAL(asInt(FloodState::FaultLock), asInt(sim.status().state));
+  TEST_ASSERT_EQUAL(asInt(FloodReason::ReadingRestored), asInt(sim.status().reason));
+
+  sim.run(DRY_MV, 5000);  // seco sostenido: se rearma
+  TEST_ASSERT_EQUAL(asInt(FloodState::Idle), asInt(sim.status().state));
+
+  sim.run(WET_MV, 6000);  // vuelve el agua: arranca
   TEST_ASSERT_TRUE(sim.status().pumpOn);
 }
 
@@ -994,10 +1034,11 @@ int main(int, char**) {
   RUN_TEST(test_low_voltage_means_water);
   RUN_TEST(test_min_on_holds_pump_until_minimum_run_time);
   RUN_TEST(test_min_off_delays_restart);
-  RUN_TEST(test_max_on_cuts_pump_and_requires_dry_to_rearm);
+  RUN_TEST(test_max_on_ends_cycle_and_retries_while_wet);
   RUN_TEST(test_oscillating_sensor_does_not_chatter);
   RUN_TEST(test_millis_rollover_does_not_break_timers);
   RUN_TEST(test_cycle_limit_stops_pump_and_requires_dry);
+  RUN_TEST(test_cycle_limit_with_sustained_wet_stops_and_rearms_on_dry);
   RUN_TEST(test_forced_on_starts_pump_and_expires_to_auto);
   RUN_TEST(test_forced_off_keeps_pump_off_even_wet);
   RUN_TEST(test_forced_on_respects_max_on);

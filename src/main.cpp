@@ -179,8 +179,10 @@ void logTransition(uint32_t now) {
   const FloodStatus& st = g_controller.status();
   Serial.printf("\n>>> %lu ms | %s | motivo: %s\n", static_cast<unsigned long>(now),
                 floodStateText(st.state), floodReasonText(st.reason));
-  if (st.reason == FloodReason::MaxOnProtection) {
-    Serial.println(F("!!! maximo encendido alcanzado: corte de seguridad (posible marcha en seco)"));
+  if (st.reason == FloodReason::MaxOnCycleEnd) {
+    Serial.println(F("!!! fin de ciclo por maximo encendido: descansa el minimo apagado y reintenta si sigue mojado"));
+  } else if (st.reason == FloodReason::MaxOnProtection) {
+    Serial.println(F("!!! corte de seguridad por maximo encendido en modo forzado: no se re-arranca solo"));
   } else if (st.reason == FloodReason::CycleLimit) {
     Serial.println(F("!!! limite de ciclos alcanzado: el agua no baja; revisa bomba o fugas"));
   } else if (st.reason == FloodReason::ReadingInvalid) {

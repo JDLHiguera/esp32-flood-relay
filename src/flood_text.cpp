@@ -9,7 +9,7 @@ const char* floodStateText(FloodState state) {
     case FloodState::Settling:
       return "ASENTANDO";
     case FloodState::FaultLock:
-      return "BLOQUEO MAX_ON";
+      return "BLOQUEO SONDA";
     case FloodState::CycleLock:
       return "BLOQUEO CICLOS";
     case FloodState::Invalid:
@@ -41,7 +41,9 @@ const char* floodReasonText(FloodReason reason) {
     case FloodReason::MinOnHold:
       return "seca pero aun en el minimo encendido";
     case FloodReason::MaxOnProtection:
-      return "corte de seguridad por maximo encendido";
+      return "corte de seguridad por maximo encendido (forzado)";
+    case FloodReason::MaxOnCycleEnd:
+      return "maximo encendido alcanzado: descanso y nuevo intento";
     case FloodReason::SettleDone:
       return "fin de asentamiento";
     case FloodReason::Rearmed:

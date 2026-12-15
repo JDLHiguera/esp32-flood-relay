@@ -87,7 +87,8 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
     <div class="grid">
       <div><span>Bomba</span><b id="pump">—</b></div>
       <div><span>Marcha actual</span><b id="run">—</b></div>
-      <div><span>Hasta el corte de seguridad</span><b id="maxon">—</b></div>
+      <div><span>Hasta el fin del ciclo</span><b id="maxon">—</b></div>
+      <div><span>Reintento en</span><b id="retry">—</b></div>
       <div><span>Ciclos desde el arranque</span><b id="cycles">—</b></div>
       <div><span>Tiempo total de bomba</span><b id="total">—</b></div>
       <div><span>Encendido desde hace</span><b id="uptime">—</b></div>
@@ -145,9 +146,11 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
     <label id="lblMaxCycles"><span>Límite de ciclos (0 = sin límite)<b class="tag">modificado</b></span>
       <input type="number" id="maxCycles" min="0" max="10000" step="1" inputmode="numeric">
       <em class="def" id="defMaxCycles"></em></label>
-    <p class="hint">El <b>máximo encendida</b> es la protección de marcha en seco. El <b>mínimo
-    apagada</b> es el "si no le ha dado tiempo a vaciarse": impide re-arrancar antes de tiempo.
-    El <b>límite de ciclos</b> apaga y avisa si tras N arranques el agua no baja; 0 lo desactiva.</p>
+    <p class="hint">El <b>máximo encendida</b> cierra una <b>tanda</b>: al llegar, la bomba descansa
+    al menos el mínimo apagado y <b>vuelve a intentarlo</b> si sigue habiendo agua. El <b>mínimo
+    apagada</b> es el "si no le ha dado tiempo a vaciarse": impide re-arrancar antes de tiempo. El
+    <b>límite de ciclos</b> es el único tope duro: apaga y avisa si tras N tandas el agua no baja;
+    0 lo desactiva.</p>
     <button class="ghost" id="resetTimes">Restaurar tiempos de fábrica</button>
   </section>
 
@@ -205,7 +208,7 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
 (function(){
   var $ = function(id){ return document.getElementById(id); };
   var NUM_FIELDS = ['wetOnMv','dryOffMv','minOnSec','minOffSec','maxOnSec','settleSec','maxCycles'];
-  var REQUIRED_IDS = NUM_FIELDS.concat(['apPassword','stateBadge','mv','pump','run','maxon','cycles',
+  var REQUIRED_IDS = NUM_FIELDS.concat(['apPassword','stateBadge','mv','pump','run','maxon','retry','cycles',
     'total','uptime','reason','clients','calMv','calDryValue','calWetValue','calState','warn',
     'offlineWarn','btnAuto','btnOn','btnOff','modeHint','ssid','ssidHead','fwHead','save',
     'resetThresholds','resetTimes','exportBtn','fileInput','importText','importBtn','factoryBtn',
@@ -280,6 +283,7 @@ max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none;text-align:c
     $('pump').textContent = d.pumpOn ? 'ENCENDIDA' : 'apagada';
     $('run').textContent = d.pumpOn ? fmt(d.runSec) : '—';
     $('maxon').textContent = d.pumpOn ? fmt(d.maxOnRemainingSec) : '—';
+    $('retry').textContent = (d.offRemainingSec > 0) ? fmt(d.offRemainingSec) : '—';
     $('cycles').textContent = d.cycles;
     $('total').textContent = fmt(d.totalPumpSec);
     $('uptime').textContent = fmt(d.uptimeSec);

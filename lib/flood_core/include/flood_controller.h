@@ -30,7 +30,7 @@ enum class FloodState : uint8_t {
   Idle,       // seca, bomba apagada, se puede arrancar si llega agua
   Pumping,    // bomba encendida
   Settling,   // acaba de parar: el agua se asienta, no se evalua la sonda
-  FaultLock,  // corte por MAX_ON: exige lectura seca sostenida para rearmar
+  FaultLock,  // fallo de sonda (lecturas imposibles): exige seca sostenida
   CycleLock,  // limite de ciclos alcanzado: exige lectura seca para rearmar
   Invalid     // lectura fuera de rango: bomba apagada, aviso visible
 };
@@ -40,7 +40,8 @@ enum class FloodReason : uint8_t {
   StartedWet,
   StoppedDry,
   MinOnHold,
-  MaxOnProtection,
+  MaxOnProtection,  // corte de MAX_ON en modo forzado (no se re-arranca solo)
+  MaxOnCycleEnd,    // fin de un ciclo de bombeo: descanso y reintento
   SettleDone,
   Rearmed,
   CycleLimit,

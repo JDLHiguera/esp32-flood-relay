@@ -159,7 +159,7 @@ fábrica: no tocan la calibración ni la contraseña del WiFi.
 | Parada de bomba (seco) | 0 – 3300 mV | **1623 mV** | Sonda **≥** este valor ⇒ para la bomba. Debe superar al de arranque en **más de 100 mV** |
 | Mínimo encendida | 2 – 300 s | **8 s** | La bomba nunca hace pulsos cortos (el taladro es carga inductiva) |
 | Mínimo apagada | 0 – 3600 s | **20 s** | Tiempo mínimo entre parada y siguiente arranque ("si no le ha dado tiempo a vaciarse") |
-| Máximo encendida | 10 – 3600 s | **120 s** | Corte de seguridad por marcha en seco. Debe ser mayor que el mínimo encendida |
+| Máximo encendida | 10 – 3600 s | **120 s** | Duración de una **tanda** de achique: al llegar, la bomba descansa al menos el mínimo apagado y reintenta si sigue habiendo agua. Debe ser mayor que el mínimo encendida |
 | Espera tras parar | 0 – 60 s | **5 s** | Deja que el agua se asiente antes de volver a mirar la sonda |
 | Límite de ciclos | 0 – 10000 | **0 (sin límite)** | Si tras N arranques el agua no baja, apaga y avisa en la página |
 
@@ -175,8 +175,8 @@ bomba, comprobar el relé) sin esperar a que la sonda se moje. **Caducan solos a
 los 10 minutos** y vuelven a Automático: así la bomba no se queda encendida
 porque alguien cerró el móvil y se olvidó del asunto. Durante el forzado no se
 respetan los mínimos de encendido/apagado (es una orden manual), pero **sí se
-respeta el máximo encendido**: si se alcanza, la bomba se corta y no vuelve a
-arrancar hasta que cambies de modo.
+respeta el máximo encendido**: si se alcanza, la bomba se corta y **no se
+re-arranca sola** (una orden manual no debe crear un bucle) hasta que cambies de modo.
 
 ### Calibración en sitio desde la página
 
@@ -283,7 +283,7 @@ tiempos: min encendida=8 s, min apagada=20 s, max encendida=120 s, espera=5 s
 [web] servidor HTTP arrancado en el core 0
 [arranque] rele en reposo, bomba apagada
 [    2427 ms] sonda  142 mV | mojado<=777 seco>=1623 | BOMBA ON       | AUTOMATICO        | bomba ON  | marcha 1 s, restan 118 s hasta el corte | ciclos 1
->>> 122427 ms | BLOQUEO MAX_ON | motivo: corte de seguridad por maximo encendido
+>>> 122427 ms | ASENTANDO | motivo: maximo encendido alcanzado: descanso y nuevo intento
 ```
 
 ---
@@ -308,9 +308,9 @@ tiempos: min encendida=8 s, min apagada=20 s, max encendida=120 s, espera=5 s
 | `SECO` | Bomba apagada, lista para arrancar | OFF | 1 destello / 2 s (2 si hay móvil conectado) |
 | `BOMBA ON` | Bomba en marcha | ON | parpadeo rápido (250 ms) |
 | `ASENTANDO` | Acaba de parar; no se evalúa la sonda | OFF | 500 ms |
-| `BLOQUEO MAX_ON` | Corte de seguridad; exige lectura seca sostenida | OFF | doble destello / 2 s |
+| `BLOQUEO SONDA` | Tras un fallo de sonda: la lectura volvió, pero exige seco sostenido para rearmar | OFF | doble destello / 2 s |
 | `BLOQUEO CICLOS` | Límite de ciclos alcanzado; exige lectura seca | OFF | doble destello / 2 s |
-| `LECTURA INVALIDA` | Sonda desconectada / cable roto | OFF | doble destello / 1 s |
+| `LECTURA INVALIDA` | Sonda desconectada / cable roto **ahora mismo** | OFF | doble destello / 1 s |
 
 El latido del LED indica que el AP está vivo; el segundo destello, que hay un
 móvil conectado.
@@ -320,8 +320,28 @@ móvil conectado.
 Si el ADC entrega valores fuera de **[50, 3300] mV** durante **5 lecturas
 seguidas**, el estado pasa a `LECTURA INVALIDA`, la bomba se apaga y la página
 muestra el aviso. Una sonda desconectada (0 mV) o un cable roto (3.3 V fijos) no
-pueden dejar la bomba encendida. Al volver una lectura válida, el equipo se
-recupera solo y, si sigue habiendo agua, rearranca respetando el mínimo apagado.
+pueden dejar la bomba encendida. Un fallo de sonda **no** es una tanda de
+achique: cuando la lectura vuelve al rango, el equipo pasa a `BLOQUEO SONDA` y
+solo rearma si lee **seco de forma sostenida** (la ventana de asentamiento).
+
+### Tandas de achique: qué hace exactamente el "máximo encendida"
+
+Cuando la bomba lleva encendida el **máximo encendida** (120 s de fábrica), el
+equipo cierra la tanda: para la bomba, descansa **como mínimo el mínimo apagado**
+y, si la sonda sigue mojada, **vuelve a arrancar** y suma un ciclo. Así una
+inundación grande se achica en tandas sin tener el motor girando sin parar, y no
+se rinde tras un solo intento.
+
+- El motivo en el estado es `máximo encendido alcanzado: descanso y nuevo
+  intento` (`MaxOnCycleEnd`), distinto de `sonda seca -> para bomba`, y la
+  página muestra la cuenta atrás del reintento.
+- El **único tope duro** es el *límite de ciclos*: si está configurado (> 0) y se
+  alcanza, el equipo entra en `BLOQUEO CICLOS` y **ahí sí** exige leer seco
+  sostenido para rearmar. Con el valor de fábrica (0) los ciclos son indefinidos,
+  que es lo correcto para una bomba de achique.
+- En **modo forzado** el corte por máximo encendido sí es definitivo: la bomba
+  queda apagada y no se re-arranca sola hasta cambiar de modo (una orden manual
+  no debe crear un bucle).
 
 ### Protección de la carga inductiva
 
@@ -379,7 +399,7 @@ los rangos aceptados, en
   230 V.
 - Este firmware no sustituye la protección eléctrica: el relé es un elemento de
   mando, no un dispositivo de seguridad. **El límite de ciclos y el corte por
-  máximo encendido avisan de una fuga, no la reparan.**
+  límite de ciclos avisa de una fuga, no la reparan.**
 
 ---
 

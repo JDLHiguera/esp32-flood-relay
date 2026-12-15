@@ -84,8 +84,9 @@ void FloodController::update(uint32_t nowMs, uint32_t moistureMv) {
   if (invalidCount_ > 0 || state_ == FloodState::Invalid) {
     invalidCount_ = 0;
     if (state_ == FloodState::Invalid) {
-      state_ = FloodState::Idle;
-      reason_ = FloodReason::ReadingRestored;
+      // Un fallo de sonda no es un ciclo de bombeo: para rearmar hace falta
+      // volver a leer seco de forma sostenida.
+      enterLock(FloodState::FaultLock, FloodReason::ReadingRestored, nowMs);
     }
   }
   readingValid_ = true;
@@ -97,17 +98,22 @@ void FloodController::update(uint32_t nowMs, uint32_t moistureMv) {
     wet_ = false;
   }
 
-  // 4) La seguridad manda sobre todo lo demas, tambien sobre el forzado.
+  // 4) Tope de un ciclo de bombeo (MAX_ON).
+  //    En modo automatico NO es un bloqueo: cierra el ciclo, deja descansar al
+  //    menos MIN_OFF y, si la sonda sigue mojada, vuelve a intentarlo. Asi una
+  //    inundacion grande se achica en tandas sin freir el motor.
+  //    El unico tope duro es el limite de ciclos (ver Idle).
   if (pumpOn_ && since(nowMs, pumpSince_) >= cfg_.maxOnMs) {
     stopPump(nowMs);
-    reason_ = FloodReason::MaxOnProtection;
     if (mode_ == FloodMode::Auto) {
-      enterLock(FloodState::FaultLock, FloodReason::MaxOnProtection, nowMs);
+      state_ = FloodState::Settling;
+      reason_ = FloodReason::MaxOnCycleEnd;
     } else {
-      // Forzado: el corte de seguridad deja la bomba apagada hasta que el
-      // usuario cambie de modo o el forzado caduque. No se re-arranca solo.
+      // Forzado: una orden manual no debe crear un bucle. El corte deja la
+      // bomba apagada hasta que el usuario cambie de modo o el forzado caduque.
       forceCut_ = true;
       state_ = FloodState::Idle;
+      reason_ = FloodReason::MaxOnProtection;
       haveDrySince_ = false;
     }
     refreshStatus(nowMs);
