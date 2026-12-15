@@ -1,0 +1,18 @@
+# PlatformIO
+.pio/
+.pioenvs/
+.piolibdeps/
+.platformio/
+*.pioenvs
+
+# Editores / sistema
+.vscode/
+.idea/
+.DS_Store
+*.swp
+*~
+
+# Artefactos de build sueltos
+*.elf
+*.map
+firmware.bin
