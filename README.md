@@ -1,15 +1,20 @@
-# esp32-flood-relay — Detector de inundación
+# esp32-flood-relay — Detector de inundación con interfaz web
 
 Firmware de un detector de inundación para ESP32: cuando la sonda capacitiva
 detecta agua, excita un relé que arranca una bomba (un taladro adaptado) que
 achica el agua; cuando la sonda vuelve a estar seca, la bomba para.
+
+Todo se configura desde el **móvil**, sin instalar nada: el equipo levanta su
+propia red WiFi y sirve una página web con el estado en vivo, los umbrales, los
+tiempos y la calibración.
 
 - **MCU:** ESP32 DevKit 30 pines, serigrafía **HW-394**, USB-C, módulo
   ESP32-WROOM-32D.
 - **Relé:** módulo **HL-52S** 5 V optoacoplado, **activo a nivel bajo**.
 - **Sonda:** DFRobot *waterproof capacitive soil moisture sensor*, 3 hilos,
   **salida analógica**.
-- **Framework:** Arduino sobre PlatformIO. Sin dependencias fuera del core.
+- **Framework:** Arduino sobre PlatformIO. Sin dependencias fuera del core
+  (WiFi, WebServer, DNSServer y Preferences vienen incluidas).
 
 La lógica de decisión es una **máquina de estados pura** (sin Arduino, sin
 `millis()`, sin pines) que se compila y se testea en el PC; el firmware solo
@@ -39,12 +44,10 @@ relé a `VN` deja el módulo sin alimentación (y puede dañar el pin).
 
 ### Aviso: ADC1 sí, ADC2 no
 
-En el ESP32 el **ADC2 deja de funcionar cuando el WiFi está activo**. Por eso
-la sonda va en **GPIO34**, que pertenece a **ADC1**. Otros pines válidos de
-ADC1 en esta placa: GPIO32, GPIO33, GPIO35, GPIO36, GPIO39.
-
-Nota: GPIO34/35/36/39 son **solo entrada** y no tienen pull-up/pull-down
-internos; eso es exactamente lo que queremos para una salida analógica.
+En el ESP32 el **ADC2 deja de funcionar cuando el WiFi está activo**, y ahora
+el WiFi está siempre activo. Por eso la sonda va en **GPIO34**, que pertenece a
+**ADC1**. Otros pines válidos de ADC1 en esta placa: GPIO32, GPIO33, GPIO35,
+GPIO36, GPIO39. GPIO34/35/36/39 son **solo entrada**, sin pull-ups internos.
 
 ### Contactos del relé (lado de 230 V)
 
@@ -56,6 +59,13 @@ internos; eso es exactamente lo que queremos para una salida analógica.
 
 El neutro va directo a la bomba. **El relé conmuta 230 V: lee la sección de
 seguridad antes de conectar nada.**
+
+### Botón BOOT
+
+El botón `BOOT` de la placa (GPIO0) sirve para recuperar la contraseña del
+WiFi: **con el equipo ya arrancado**, mantenlo pulsado 5 segundos y la
+contraseña vuelve a la de fábrica. No vale pulsarlo mientras se enciende: en ese
+momento el chip entra en modo flasheo en vez de arrancar el firmware.
 
 ---
 
@@ -76,14 +86,21 @@ Un solo comando para flashear y ver el log:
 pio run -t upload -t monitor
 ```
 
-Si el puerto no se detecta: `pio device list`. Si aparece `/dev/cu.usbserial-*`
-o `/dev/cu.SLAB_USBtoUART`, el driver está bien instalado.
+Si el puerto no se detecta: `pio device list`. **Nota de este hardware:** el
+convertidor CH340 de esta placa no sostiene 921600 baudios (`Unable to verify
+flash chip connection / Invalid head of packet (0xE0)`), por eso
+`upload_speed = 115200` en `platformio.ini`. No lo subas.
+
+**Un solo programa puede usar el puerto serie a la vez.** Si el monitor está
+abierto, un `pio run -t upload` falla con "device disconnected": cierra el
+monitor antes de flashear.
 
 ### Tests de host (sin placa)
 
-Los tests ejercitan la máquina de estados pura en el PC (histéresis,
-`MIN_ON`, `MIN_OFF`, `MAX_ON`, sonda oscilante sin chatter, desbordamiento de
-`millis()`, media recortada del ADC y calibración):
+Los tests ejercitan la máquina de estados y la capa de configuración en el PC
+(histéresis, `MIN_ON`, `MIN_OFF`, `MAX_ON`, límite de ciclos, forzado con
+caducidad, lectura inválida, sonda oscilante sin chatter, desbordamiento de
+`millis()`, validación de parámetros, calibración y concurrencia web↔lazo):
 
 ```bash
 pio test -e native
@@ -91,192 +108,269 @@ pio test -e native
 
 ---
 
-## 3. Calibración por puerto serie
+## 3. Interfaz web (red propia del equipo)
 
-La sonda es **inversa**: más agua = menos tensión.
+El equipo levanta **siempre** su propio punto de acceso WiFi con WPA2. No se
+conecta a la red de casa ni hace falta Internet.
 
-| Estado de la sonda | Tensión típica |
+| Dato | Valor |
 | --- | --- |
-| Seca (al aire) | 2.9 – 3.2 V |
-| Empapada | 0.8 – 1.5 V |
+| Nombre de la red | `FloodRelay-XXXX` (los 4 últimos dígitos de la MAC, p. ej. `FloodRelay-E874`) |
+| Contraseña | `AguaFuera2026` (se puede cambiar desde la propia página) |
+| Dirección | **http://192.168.4.1** |
+| Portal cautivo | Sí: al unirte, el móvil suele abrir la página solo |
 
-Si no hay calibración guardada, el firmware usa los valores nominales del
-datasheet (seco ≈ 3000 mV, mojado ≈ 1200 mV) y **lo avisa por el log**.
+### Cómo entrar desde el móvil
 
-Procedimiento (monitor serie a 115200):
+1. Ajustes → WiFi → elige la red `FloodRelay-XXXX` e introduce la contraseña.
+2. Si el móvil no abre la página solo (portal cautivo), abre el navegador y
+   escribe **http://192.168.4.1**.
+3. La página muestra el estado en vivo y todo se configura desde ahí. No hace
+   falta reiniciar el equipo: los cambios se aplican al guardar.
 
-1. Saca la sonda del agua, sécala y espera unos segundos.
-2. Envía **`d`** → captura la lectura actual como **SECO**.
-3. Mete la sonda en el agua hasta donde estará en servicio (no solo la punta)
-   y espera unos segundos.
-4. Envía **`w`** → captura la lectura actual como **MOJADO**.
-5. Envía **`p`** para verificar los umbrales resultantes.
+El puerto serie imprime los datos de acceso al arrancar y con el comando `p`,
+para poder recuperarlos si un día no encuentras la red.
 
-Los umbrales se derivan de las dos capturas: se deja un 30 % de margen sobre
-la captura de mojado y un 70 % sobre la de seco, de modo que la banda de
-histéresis queda en el centro del tramo real. La calibración se guarda en
-**NVS** y se recarga en cada arranque.
+### Qué hay en la página
 
-### Comandos
+| Sección | Qué hace |
+| --- | --- |
+| **Estado en vivo** | Lectura en mV, estado (SECO / BOMBA ON / ASENTANDO / BLOQUEO / LECTURA INVÁLIDA), bomba, marcha actual, tiempo hasta el corte de seguridad, ciclos desde el arranque, tiempo total de bomba, último evento y móviles conectados. Se refresca cada segundo. |
+| **Modo** | Automático, forzar encendido o forzar apagado. |
+| **Umbrales** | Arranque de bomba (mojado, mV) y parada (seco, mV). |
+| **Tiempos y límites** | Mínimo encendida, mínimo apagada, máximo encendida, espera de asentamiento y límite de ciclos. |
+| **Red WiFi** | Nombre (fijo) y contraseña del AP. |
+| **Calibración en sitio** | Lectura actual + botones "capturar seco" y "capturar mojado". |
+| **Valores de fábrica** | Devuelve umbrales y tiempos a fábrica y borra la calibración (la contraseña del WiFi no cambia). |
+
+### Parámetros: rangos y valores por defecto
+
+| Parámetro | Rango | Por defecto | Para qué sirve |
+| --- | --- | --- | --- |
+| Arranque de bomba (mojado) | 0 – 3300 mV | **777 mV** | Sonda **≤** este valor ⇒ arranca la bomba |
+| Parada de bomba (seco) | 0 – 3300 mV | **1623 mV** | Sonda **≥** este valor ⇒ para la bomba. Debe superar al de arranque en **más de 100 mV** |
+| Mínimo encendida | 2 – 300 s | **8 s** | La bomba nunca hace pulsos cortos (el taladro es carga inductiva) |
+| Mínimo apagada | 0 – 3600 s | **20 s** | Tiempo mínimo entre parada y siguiente arranque ("si no le ha dado tiempo a vaciarse") |
+| Máximo encendida | 10 – 3600 s | **120 s** | Corte de seguridad por marcha en seco. Debe ser mayor que el mínimo encendida |
+| Espera tras parar | 0 – 60 s | **5 s** | Deja que el agua se asiente antes de volver a mirar la sonda |
+| Límite de ciclos | 0 – 10000 | **0 (sin límite)** | Si tras N arranques el agua no baja, apaga y avisa en la página |
+
+Los valores por defecto de los umbrales salen de la calibración real de esta
+unidad (sonda seca 2259 mV, sumergida 142 mV): se deja un 30 % de margen sobre
+la captura de mojado y un 70 % sobre la de seco. **Aun así, se recomienda
+recalibrar en sitio** cada vez que se cambie la sonda, el cable o la ubicación.
+
+### Modo forzado (y por qué caduca solo)
+
+`Forzar encendido` / `Forzar apagado` sirven para probar la instalación (cebar la
+bomba, comprobar el relé) sin esperar a que la sonda se moje. **Caducan solos a
+los 10 minutos** y vuelven a Automático: así la bomba no se queda encendida
+porque alguien cerró el móvil y se olvidó del asunto. Durante el forzado no se
+respetan los mínimos de encendido/apagado (es una orden manual), pero **sí se
+respeta el máximo encendido**: si se alcanza, la bomba se corta y no vuelve a
+arrancar hasta que cambies de modo.
+
+### Calibración en sitio desde la página
+
+1. Saca la sonda del agua, sécala y espera unos segundos. Pulsa **Capturar como
+   SECO**.
+2. Mete la sonda en agua hasta donde vaya a estar en servicio (no solo la punta)
+   y pulsa **Capturar como MOJADO**.
+3. Los umbrales se recalculan solos. La calibración se guarda en NVS y se
+   recarga en cada arranque.
+
+Una captura se **rechaza** si la separación con la otra es menor de 400 mV o si
+queda invertida (seco debe leer más que mojado): así no se puede dejar el equipo
+con una calibración que haría oscilar el relé.
+
+### Seguridad de la red
+
+La página es **HTTP plano** sobre una red local propia y con WPA2: el tráfico va
+cifrado en el aire por el WiFi, pero **no hay cifrado de aplicación** (ni HTTPS
+ni autenticación). No la publiques en Internet, no la uses en una red compartida
+y considera la contraseña del AP como la credencial del sistema: quien entra en
+esa red puede encender la bomba.
+
+**Si olvidas la contraseña del WiFi:** con el equipo arrancado, mantén pulsado el
+botón `BOOT` 5 segundos. Vuelve a `AguaFuera2026` sin tocar calibración ni
+umbrales.
+
+---
+
+## 4. Consola serie (último recurso)
+
+A 115200 baudios, un carácter + Enter:
 
 | Comando | Acción |
 | --- | --- |
 | `d` | Captura la lectura actual como **SECO** |
 | `w` | Captura la lectura actual como **MOJADO** |
-| `p` | Imprime calibración, umbrales y tiempos |
+| `p` | Imprime configuración, calibración y datos del WiFi (SSID, contraseña, IP) |
 | `s` | Imprime el estado actual |
-| `r` | Borra la calibración y vuelve a los nominales |
+| `i` | Imprime SSID, contraseña y dirección de la página |
+| `r` | Restaura los valores de fábrica |
 | `h` | Ayuda |
 
-Una captura se **rechaza** si la separación con la otra es menor de 400 mV o
-si queda invertida (seco debe leer más que mojado). Así no se puede dejar el
-equipo con una calibración que haría oscilar el relé.
+Los comandos de serie y la web operan sobre **la misma configuración**: hay una
+sola fuente de verdad.
 
 Ejemplo de log:
 
 ```
 === ESP32 flood relay: detector de inundacion ===
 rele: GPIO26 (activo a LOW) | sonda: GPIO34 (ADC1)
-[calibracion] cargada de NVS: SECO=2932 mV, MOJADO=1187 mV
+[config] parametros cargados de NVS
 --- configuracion ---
-umbrales con histeresis: mojado <= 1710 mV | seco >= 2408 mV (banda 698 mV)
-tiempos: MIN_ON=8000 ms MIN_OFF=20000 ms MAX_ON=120000 ms SETTLE=5000 ms
+calibracion: capturas SECO=2259 mV, MOJADO=142 mV (calibrada en sitio)
+umbrales: mojado <= 777 mV | seco >= 1623 mV (banda 846 mV)
+tiempos: min encendida=8 s, min apagada=20 s, max encendida=120 s, espera=5 s
+[wifi] punto de acceso ACTIVO: SSID "FloodRelay-E874" contrasena "AguaFuera2026" -> http://192.168.4.1/
+[web] servidor HTTP arrancado en el core 0
 [arranque] rele en reposo, bomba apagada
-[    2100 ms] sonda 2914 mV | mojado<=1710 seco>=2408 | SECO      | bomba OFF | MIN_OFF restante 0 ms
->>> 8400 ms | BOMBA ON | motivo: sonda mojada -> arranca bomba
-[    9100 ms] sonda 1102 mV | mojado<=1710 seco>=2408 | BOMBA ON  | bomba ON  | marcha 700 ms, restan 119300 ms hasta MAX_ON
->>> 42800 ms | SECO | motivo: sonda seca -> para bomba (MIN_ON cumplido)
+[    2427 ms] sonda  142 mV | mojado<=777 seco>=1623 | BOMBA ON       | AUTOMATICO        | bomba ON  | marcha 1 s, restan 118 s hasta el corte | ciclos 1
+>>> 122427 ms | BLOQUEO MAX_ON | motivo: corte de seguridad por maximo encendido
 ```
 
 ---
 
-## 4. Comportamiento y constantes
+## 5. Cómo funciona por dentro
 
-Todas las constantes viven en un único header comentado:
-[`lib/flood_core/include/flood_config.h`](lib/flood_core/include/flood_config.h).
+### La bomba manda sobre el WiFi
 
-| Constante | Por defecto | Qué hace |
-| --- | --- | --- |
-| `FLOOD_DEFAULT_WET_ON_MV` | 1900 mV | Sonda **≤** este valor ⇒ mojado ⇒ arranca bomba |
-| `FLOOD_DEFAULT_DRY_OFF_MV` | 2600 mV | Sonda **≥** este valor ⇒ seco ⇒ para bomba |
-| `FLOOD_MIN_ON_MS` | 8000 ms | Tiempo mínimo de bomba encendida |
-| `FLOOD_MIN_OFF_MS` | 20000 ms | Tiempo mínimo entre parada y siguiente arranque |
-| `FLOOD_MAX_ON_MS` | 120000 ms | Corte de seguridad por marcha en seco |
-| `FLOOD_SETTLE_MS` | 5000 ms | Espera tras parar para que el agua se asiente |
-| `FLOOD_SENSOR_SAMPLES` / `_TRIM` | 15 / 4 | 15 muestras ADC, se descartan 4 por extremo y se promedian las 7 centrales |
-| `FLOOD_SAMPLE_PERIOD_MS` | 100 ms | Cadencia de lectura y evaluación |
-| `FLOOD_WDT_TIMEOUT_S` | 15 s | Task watchdog del ESP32 |
-
-Entre 1900 y 2600 mV (**banda de histéresis**) el estado **no cambia**: si
-estaba mojada sigue mojada, si estaba seca sigue seca. Este es el mecanismo
-que evita que el relé repiquetee cuando la lectura queda en un valor
-intermedio.
+- El **lazo de control** corre en `loop()` (core 1): lee el ADC cada 100 ms,
+  decide y escribe el relé. Nunca espera a la red.
+- El **servidor web** (AP + DHCP + DNS de portal cautivo + HTTP) corre en su
+  propia tarea FreeRTOS fijada al **core 0**.
+- La comunicación entre ambos es un **estado compartido bajo mutex** con canales
+  de doble buffer: la web publica parámetros completos y encola órdenes; el lazo
+  las consume y publica telemetría. Si no hay ningún cliente WiFi, o el móvil se
+  cuelga, el relé se sigue gobernando exactamente igual.
 
 ### Estados
 
 | Estado | Significado | Relé | LED (GPIO2) |
 | --- | --- | --- | --- |
-| `SECO` | Sonda seca, bomba apagada, lista para arrancar | OFF | parpadeo lento (2 s) |
+| `SECO` | Bomba apagada, lista para arrancar | OFF | 1 destello / 2 s (2 si hay móvil conectado) |
 | `BOMBA ON` | Bomba en marcha | ON | parpadeo rápido (250 ms) |
 | `ASENTANDO` | Acaba de parar; no se evalúa la sonda | OFF | 500 ms |
-| `BLOQUEADO` | Corte por `MAX_ON`: exige lectura seca sostenida para rearmar | OFF | destello cada 1.5 s |
+| `BLOQUEO MAX_ON` | Corte de seguridad; exige lectura seca sostenida | OFF | doble destello / 2 s |
+| `BLOQUEO CICLOS` | Límite de ciclos alcanzado; exige lectura seca | OFF | doble destello / 2 s |
+| `LECTURA INVALIDA` | Sonda desconectada / cable roto | OFF | doble destello / 1 s |
 
-Ciclo completo: agua ⇒ arranca; sonda seca ⇒ para (siempre después de
-`MIN_ON`); espera `SETTLE`; y no rearranca hasta que pasen `MIN_OFF` desde la
-parada. Si la bomba lleva `MAX_ON` encendida, se corta por seguridad —
-protección de marcha en seco — y el equipo queda **bloqueado** hasta ver la
-sonda seca durante `SETTLE` ms.
+El latido del LED indica que el AP está vivo; el segundo destello, que hay un
+móvil conectado.
+
+### Fail-safe de lectura inválida
+
+Si el ADC entrega valores fuera de **[50, 3300] mV** durante **5 lecturas
+seguidas**, el estado pasa a `LECTURA INVALIDA`, la bomba se apaga y la página
+muestra el aviso. Una sonda desconectada (0 mV) o un cable roto (3.3 V fijos) no
+pueden dejar la bomba encendida. Al volver una lectura válida, el equipo se
+recupera solo y, si sigue habiendo agua, rearranca respetando el mínimo apagado.
 
 ### Protección de la carga inductiva
 
 La bomba la mueve un taladro: cada conmutación desgasta escobillas y contactos
-del relé, y el pico inductivo castiga el módulo. Por eso se combinan cuatro
-barreras: histéresis (no hay vaivén en la banda), `MIN_ON` (nunca pulsos
-cortos), `MIN_OFF` + `SETTLE` (nunca re-arranques rápidos). El test
-`test_oscillating_sensor_does_not_chatter` comprueba con 10 minutos de sonda
-oscilando ±1.4 V que ningún pulso baja de `MIN_ON` y que no hay dos arranques
-separados por menos de `MIN_OFF`.
+del relé, y el pico inductivo castiga el módulo. Cuatro barreras: histéresis (no
+hay vaivén dentro de la banda), mínimo encendido (nunca pulsos cortos), mínimo
+apagado + espera de asentamiento (nunca re-arranques rápidos) y límite de ciclos
+opcional. El test `test_oscillating_sensor_does_not_chatter` comprueba con 10
+minutos de sonda oscilando ±1.4 V que ningún pulso baja del mínimo y que no hay
+dos arranques separados por menos del mínimo apagado.
 
 ### Relé apagado desde el primer instante
 
 Lo primero que ejecuta `setup()` es `pinMode(26, OUTPUT)` y
-`digitalWrite(26, HIGH)`, antes de abrir el puerto serie o de tocar el ADC.
-Además la sonda no se evalúa hasta pasado `FLOOD_STARTUP_GRACE_MS`, así que
-ningún transitorio de arranque puede excitar la bobina.
+`digitalWrite(26, HIGH)`, antes de abrir el puerto serie, de NVS o del ADC.
+Además la sonda no se evalúa hasta pasado `FLOOD_STARTUP_GRACE_MS` (500 ms), así
+que ningún transitorio de arranque puede excitar la bobina.
 
 ### Sin bloqueos
 
 El lazo principal no duerme: todo se temporiza con `millis()` y comparaciones
 contra un instante objetivo (aritmética sin signo, segura frente al
 desbordamiento de `millis()`). El *task watchdog* está activo con 15 s y se
-alimenta solo al principio de cada vuelta del lazo, de modo que un cuelgue
-real provoca reinicio. El LED parpadea también de forma no bloqueante.
+alimenta solo al principio de cada vuelta, de modo que un cuelgue real provoca
+reinicio. La escritura en NVS la hace la tarea web, no el lazo.
+
+### Constantes
+
+Todas las constantes de tiempo, pines y valores de fábrica viven en
+[`lib/flood_core/include/flood_config.h`](lib/flood_core/include/flood_config.h);
+los rangos aceptados, en
+[`lib/flood_core/include/flood_params.h`](lib/flood_core/include/flood_params.h).
 
 ---
 
-## 5. Seguridad
+## 6. Seguridad eléctrica
 
 **El relé conmuta 230 V alterna. Un montaje mal hecho mata.**
 
 - **Caja:** toda la electrónica (ESP32, relé, borneras) va dentro de una caja
-  cerrada, no metálica, con prensaestopas para los cables y sin partes
-  accesibles a tensión. Nada de protoboard con 230 V.
+  cerrada, no metálica, con prensaestopas y sin partes accesibles a tensión.
+  Nada de protoboard con 230 V.
 - **Fusible:** fusible en la línea de la bomba (y otro en la entrada de red),
-  dimensionado para el consumo del taladro. Protege el cable y el relé de un
-  cortocircuito, no a las personas.
-- **Diferencial:** el circuito debe colgar de un interruptor diferencial (GFCI/RCD).
-- **Separación de tensiones:** respeta la separación entre el lado de 230 V y
-  la parte de 3.3 V; el módulo HL-52S solo aísla si el cableado está limpio.
-- **Taladro:** debe quedar con **el gatillo fijado mecánicamente** (brida o
-  abrazadera sobre el gatillo) y enchufado al relé; así el arranque siempre lo
-  controla el firmware. Nunca lo dejes con el gatillo suelto y alimentado por
-  un enchufe que alguien pueda accionar a mano.
-- **Sujeción del taladro:** el taladro y la bomba van fijados para que no se
-  muevan ni se mojen con las salpicaduras; el cable de la sonda entra en el
-  agua por un punto donde no pueda quedar tirante.
+  dimensionado para el consumo del taladro.
+- **Diferencial:** el circuito debe colgar de un interruptor diferencial
+  (GFCI/RCD).
+- **Separación de tensiones:** respeta la separación entre el lado de 230 V y la
+  parte de 3.3 V; el HL-52S solo aísla si el cableado está limpio.
+- **Taladro:** debe quedar con **el gatillo fijado mecánicamente** (brida sobre
+  el gatillo) y enchufado al relé, para que el arranque siempre lo controle el
+  firmware. Bien sujeto y lejos de las salpicaduras.
 - **Antes de abrir la caja:** desconecta la red. No toques nada con las manos
   mojadas.
-- La sonda trabaja a 3.3 V: no es peligrosa, pero su cable debe ir separado de
-  los conductores de 230 V.
-- Este firmware no sustituye la protección eléctrica: el relé es un elemento
-  de mando, no un dispositivo de seguridad.
+- La sonda trabaja a 3.3 V: su cable debe ir separado de los conductores de
+  230 V.
+- Este firmware no sustituye la protección eléctrica: el relé es un elemento de
+  mando, no un dispositivo de seguridad. **El límite de ciclos y el corte por
+  máximo encendido avisan de una fuga, no la reparan.**
 
 ---
 
-## 6. Estructura del repositorio
+## 7. Estructura del repositorio
 
 ```
 platformio.ini                     entornos esp32dev (firmware) y native (tests)
-lib/flood_core/
-  include/flood_config.h           todas las constantes configurables
-  include/flood_controller.h       máquina de estados pura (sin Arduino)
+lib/flood_core/                    capa pura, sin Arduino: testeable en el host
+  include/flood_config.h           constantes de pines, tiempos y fábrica
+  include/flood_params.h           parámetros de usuario, rangos y validación
+  include/flood_controller.h       máquina de estados (modos, ciclos, fail-safe)
+  include/flood_channels.h         canales config/telemetría/órdenes
   include/flood_sensor.h           media recortada y umbrales de calibración
-  src/flood_controller.cpp
-  src/flood_sensor.cpp
+  include/flood_hold.h             detector de pulsación larga (botón BOOT)
+  src/*.cpp
 src/
-  main.cpp                         E/S: relé, ADC, LED, consola, watchdog
-  calibration.h / calibration.cpp  persistencia en NVS (Preferences)
+  main.cpp                         lazo de control, consola serie, LED, watchdog
+  app_state.h/.cpp                 estado compartido + mutex
+  settings_store.h/.cpp            persistencia en NVS
+  web_server.h/.cpp                AP, portal cautivo, rutas HTTP y tarea web
+  web_page.h                       página HTML (en flash)
+  flood_text.h/.cpp                textos de estados/modos/motivos
 test/test_native/
-  test_flood_core.cpp              tests de host con Unity
+  test_flood_core.cpp              23 tests de host con Unity
 ```
 
 ---
 
-## 7. Fuera de alcance
+## 8. Fuera de alcance
 
-WiFi, MQTT, OTA, dashboard web y app móvil **no** están implementados (ni
-esbozados). Para un aviso remoto lo natural sería añadir WiFi + MQTT como un
-tercer entorno del mismo proyecto, publicando el estado que ya imprime el log;
-no se ha hecho porque no forma parte de esta entrega.
+Conectar a la red de casa, MQTT, notificaciones push, OTA, app móvil propia y
+HTTPS **no** están implementados (ni esbozados). Para un aviso remoto lo natural
+sería publicar por MQTT el mismo estado que ya imprime el log y sirve la API
+`/api/status`.
 
-## 8. Limitaciones conocidas
+## 9. Limitaciones conocidas
 
-- La atenuación del ADC es de 11 dB, que satura alrededor de **3.1 V**: con la
-  sonda muy seca la lectura puede quedar clavada en ese techo. No afecta a la
-  detección (el umbral de seco es mucho más bajo), pero significa que la parte
-  más alta del rango nominal no es distinguible.
+- La atenuación del ADC es de 11 dB (rango útil ~0 – 3.1 V). En esta unidad la
+  sonda seca lee **~2.24 V**, muy por debajo del techo: no hay problema de
+  saturación, pero si algún día lees >3.0 V en seco, recalibra.
 - `analogReadMilliVolts()` usa la curva de calibración de fábrica del chip; aun
   así conviene recalibrar en sitio cuando cambie la sonda o el largo del cable.
 - El filete de corriente del taladro al arrancar puede provocar un *dip* en la
   alimentación: si ves reinicios al conmutar, alimenta el ESP32 con una fuente
   separada o añade un condensador en `VIN`.
+- Solo hay un cliente de página cómodo a la vez: el servidor es síncrono y
+  atiende las peticiones en serie (para lo que es esto, sobra).
+- La red del equipo no tiene salida a Internet: la hora y los certificados no
+  están disponibles (no se usan).

@@ -1,51 +1,163 @@
 #include "flood_controller.h"
 
-FloodController::FloodController(const FloodSettings& settings) : cfg_(settings) {}
+#include "flood_config.h"
+
+FloodController::FloodController(const FloodSettings& settings) : cfg_(settings) {
+  status_.state = state_;
+  status_.reason = reason_;
+}
 
 void FloodController::setSettings(const FloodSettings& settings) {
   // Solo cambian los umbrales/tiempos; el estado y los cronometros se
-  // mantienen, de modo que recalibrar no arranca ni para la bomba.
+  // mantienen, de modo que recargar la configuracion no arranca ni para la
+  // bomba por si sola.
   cfg_ = settings;
+}
+
+void FloodController::setMode(FloodMode mode, uint32_t nowMs) {
+  if (mode_ == mode) return;
+  mode_ = mode;
+  modeSince_ = nowMs;
+  forceCut_ = false;
 }
 
 bool FloodController::minOffElapsed(uint32_t nowMs) const {
   return !haveStopped_ || since(nowMs, stopSince_) >= cfg_.minOffMs;
 }
 
+bool FloodController::cyclesAllowed() const {
+  return cfg_.maxCycles == 0 || cycles_ < cfg_.maxCycles;
+}
+
+bool FloodController::validReading(uint32_t mv) const {
+  return mv >= FLOOD_MV_VALID_MIN && mv <= FLOOD_MV_VALID_MAX;
+}
+
 void FloodController::startPump(uint32_t nowMs) {
-  state_ = FloodState::Pumping;
-  reason_ = FloodReason::StartedWet;
+  pumpOn_ = true;
   pumpSince_ = nowMs;
+  if (cycles_ < 0xFFFF) ++cycles_;
+}
+
+void FloodController::stopPump(uint32_t nowMs) {
+  if (pumpOn_) pumpAccumMs_ += since(nowMs, pumpSince_);
+  pumpOn_ = false;
+  haveStopped_ = true;
+  stopSince_ = nowMs;
+}
+
+void FloodController::enterLock(FloodState lock, FloodReason reason, uint32_t nowMs) {
+  state_ = lock;
+  reason_ = reason;
+  haveDrySince_ = false;
+  (void)nowMs;
 }
 
 void FloodController::update(uint32_t nowMs, uint32_t moistureMv) {
-  // Histeresis: el juicio solo cambia al cruzar los umbrales exteriores.
+  // 1) El modo forzado caduca solo: nunca se queda la bomba forzada porque el
+  //    usuario cerro el movil.
+  if (mode_ != FloodMode::Auto && since(nowMs, modeSince_) >= cfg_.forceTimeoutMs) {
+    mode_ = FloodMode::Auto;
+    reason_ = FloodReason::ForceExpired;
+    // Si el forzado dejo la bomba en marcha, la maquina automatica toma el
+    // relevo con esa marcha ya contada en MIN_ON/MAX_ON.
+    state_ = pumpOn_ ? FloodState::Pumping : FloodState::Idle;
+    haveDrySince_ = false;
+  }
+
+  // 2) Fail-safe de lectura: sonda desconectada o cable roto no puede dejar la
+  //    bomba encendida. Hacen falta varias lecturas malas seguidas para no
+  //    reaccionar a un pico de ruido.
+  if (!validReading(moistureMv)) {
+    if (invalidCount_ < 0xFFFF) ++invalidCount_;
+    readingValid_ = false;
+    if (invalidCount_ >= cfg_.invalidReadings) {
+      if (pumpOn_) stopPump(nowMs);
+      state_ = FloodState::Invalid;
+      reason_ = FloodReason::ReadingInvalid;
+      refreshStatus(nowMs);
+      return;
+    }
+    refreshStatus(nowMs);
+    return;
+  }
+  if (invalidCount_ > 0 || state_ == FloodState::Invalid) {
+    invalidCount_ = 0;
+    if (state_ == FloodState::Invalid) {
+      state_ = FloodState::Idle;
+      reason_ = FloodReason::ReadingRestored;
+    }
+  }
+  readingValid_ = true;
+
+  // 3) Histeresis: el juicio solo cambia al cruzar los umbrales exteriores.
   if (moistureMv <= cfg_.wetOnMv) {
     wet_ = true;
   } else if (moistureMv >= cfg_.dryOffMv) {
     wet_ = false;
   }
 
+  // 4) La seguridad manda sobre todo lo demas, tambien sobre el forzado.
+  if (pumpOn_ && since(nowMs, pumpSince_) >= cfg_.maxOnMs) {
+    stopPump(nowMs);
+    reason_ = FloodReason::MaxOnProtection;
+    if (mode_ == FloodMode::Auto) {
+      enterLock(FloodState::FaultLock, FloodReason::MaxOnProtection, nowMs);
+    } else {
+      // Forzado: el corte de seguridad deja la bomba apagada hasta que el
+      // usuario cambie de modo o el forzado caduque. No se re-arranca solo.
+      forceCut_ = true;
+      state_ = FloodState::Idle;
+      haveDrySince_ = false;
+    }
+    refreshStatus(nowMs);
+    return;
+  }
+
+  // 5) Modos forzados (comisionamiento). No saltan MIN_ON/MIN_OFF porque son
+  //    una orden manual, pero si respetan MAX_ON (paso 4).
+  if (mode_ == FloodMode::ForceOn) {
+    if (!pumpOn_ && !forceCut_) {
+      startPump(nowMs);
+      reason_ = FloodReason::ForcedOn;
+    }
+    state_ = FloodState::Pumping;
+    refreshStatus(nowMs);
+    return;
+  }
+  if (mode_ == FloodMode::ForceOff) {
+    if (pumpOn_) {
+      stopPump(nowMs);
+      reason_ = FloodReason::ForcedOff;
+    }
+    state_ = FloodState::Idle;
+    haveDrySince_ = false;
+    refreshStatus(nowMs);
+    return;
+  }
+
+  // 6) Maquina automatica.
   switch (state_) {
     case FloodState::Idle:
-      if (wet_ && minOffElapsed(nowMs)) startPump(nowMs);
+      if (wet_ && minOffElapsed(nowMs)) {
+        if (cyclesAllowed()) {
+          startPump(nowMs);
+          state_ = FloodState::Pumping;
+          reason_ = FloodReason::StartedWet;
+        } else {
+          enterLock(FloodState::CycleLock, FloodReason::CycleLimit, nowMs);
+        }
+      }
       break;
 
     case FloodState::Pumping:
-      // La seguridad manda: MAX_ON se comprueba antes que el umbral de seco.
-      if (since(nowMs, pumpSince_) >= cfg_.maxOnMs) {
-        state_ = FloodState::FaultLock;
-        reason_ = FloodReason::MaxOnProtection;
-        haveStopped_ = true;
-        stopSince_ = nowMs;
-        haveDrySince_ = false;
-      } else if (wet_) {
+      if (wet_) {
         break;
-      } else if (since(nowMs, pumpSince_) >= cfg_.minOnMs) {
+      }
+      if (since(nowMs, pumpSince_) >= cfg_.minOnMs) {
+        stopPump(nowMs);
         state_ = FloodState::Settling;
         reason_ = FloodReason::StoppedDry;
-        haveStopped_ = true;
-        stopSince_ = nowMs;
       } else {
         reason_ = FloodReason::MinOnHold;
       }
@@ -59,6 +171,7 @@ void FloodController::update(uint32_t nowMs, uint32_t moistureMv) {
       break;
 
     case FloodState::FaultLock:
+    case FloodState::CycleLock:
       // Para rearmar hace falta ver seco de forma sostenida, no un pico.
       if (moistureMv >= cfg_.dryOffMv) {
         if (!haveDrySince_) {
@@ -73,6 +186,10 @@ void FloodController::update(uint32_t nowMs, uint32_t moistureMv) {
         haveDrySince_ = false;
       }
       break;
+
+    case FloodState::Invalid:
+      // Se sale por el bloque de lectura valida (paso 2).
+      break;
   }
 
   refreshStatus(nowMs);
@@ -81,22 +198,35 @@ void FloodController::update(uint32_t nowMs, uint32_t moistureMv) {
 void FloodController::refreshStatus(uint32_t nowMs) {
   status_.state = state_;
   status_.reason = reason_;
-  status_.pumpOn = (state_ == FloodState::Pumping);
+  status_.mode = mode_;
+  status_.pumpOn = pumpOn_;
   status_.wet = wet_;
+  status_.readingValid = readingValid_;
+  status_.cycles = cycles_;
 
-  if (status_.pumpOn) {
+  if (pumpOn_) {
     const uint32_t on = since(nowMs, pumpSince_);
     status_.pumpOnMs = on;
     status_.pumpRemainingMs = (cfg_.maxOnMs > on) ? (cfg_.maxOnMs - on) : 0;
+    status_.totalPumpMs = pumpAccumMs_ + on;
   } else {
     status_.pumpOnMs = 0;
     status_.pumpRemainingMs = 0;
+    status_.totalPumpMs = pumpAccumMs_;
   }
 
-  if (!status_.pumpOn && haveStopped_) {
+  if (!pumpOn_ && haveStopped_) {
     const uint32_t off = since(nowMs, stopSince_);
     status_.offRemainingMs = (cfg_.minOffMs > off) ? (cfg_.minOffMs - off) : 0;
   } else {
     status_.offRemainingMs = 0;
+  }
+
+  if (mode_ != FloodMode::Auto) {
+    const uint32_t held = since(nowMs, modeSince_);
+    status_.forceRemainingMs =
+        (cfg_.forceTimeoutMs > held) ? (cfg_.forceTimeoutMs - held) : 0;
+  } else {
+    status_.forceRemainingMs = 0;
   }
 }

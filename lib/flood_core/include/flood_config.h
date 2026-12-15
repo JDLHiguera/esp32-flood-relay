@@ -33,24 +33,29 @@
 // Puerto serie de consola y calibracion.
 constexpr uint32_t FLOOD_SERIAL_BAUD = 115200;
 
-// ==================== SONDA: VALORES NOMINALES DEL DATASHEET ===============
-// La sonda es INVERSA: mas agua = menos tension.
-//   seca      ~ 2.9 - 3.2 V
-//   empapada  ~ 0.8 - 1.5 V
-// Se usan solo cuando no hay calibracion guardada en NVS.
-constexpr uint32_t FLOOD_NOMINAL_DRY_MV = 3000;
-constexpr uint32_t FLOOD_NOMINAL_WET_MV = 1200;
+// Boton BOOT (GPIO0) del devkit. Con el equipo YA arrancado, mantenerlo
+// pulsado FLOOD_BOOT_RESET_HOLD_MS restaura la contrasena de fabrica del punto
+// de acceso (y solo esa). No vale pulsarlo al encender: ahi el chip entra en
+// modo flasheo en vez de arrancar el firmware.
+#define FLOOD_PIN_BOOT_BUTTON 0
+constexpr uint32_t FLOOD_BOOT_RESET_HOLD_MS = 5000;
 
-// ==================== UMBRALES POR DEFECTO (mV, con histeresis) ============
-// Banda de histeresis: NO es un unico umbral.
-//   sonda <= FLOOD_DEFAULT_WET_ON_MV  -> mojado  -> arranca la bomba
-//   sonda >= FLOOD_DEFAULT_DRY_OFF_MV -> seco    -> para la bomba
-//   entre ambos                      -> se mantiene el estado anterior
-// Los 700 mV de banda (1900 / 2600) cubren la dispersion de la sonda sin
-// dejar la bomba en un vaiven a cada muestra. Al calibrar en sitio, la banda
-// se recalcula desde las capturas reales (ver FLOOD_CAL_*_PCT).
-constexpr uint32_t FLOOD_DEFAULT_WET_ON_MV = 1900;
-constexpr uint32_t FLOOD_DEFAULT_DRY_OFF_MV = 2600;
+// ==================== SONDA: VALORES DE FABRICA (MEDIDOS) ==================
+// La sonda es INVERSA: mas agua = menos tension.
+// Capturas reales de la sonda de este equipo, tomadas con el puerto serie:
+//   seca (al aire)        -> 2259 mV
+//   en un vaso de agua    ->  142 mV
+// De aqui se derivan los umbrales de fabrica (777 / 1623 mV) con el mismo
+// criterio que la calibracion en sitio. Referencia del datasheet: seca
+// 2.9-3.2 V, empapada 0.8-1.5 V; esta unidad lee bastante mas bajo, por eso
+// manda lo medido y no el nominal.
+constexpr uint32_t FLOOD_FACTORY_CAPTURE_DRY_MV = 2259;
+constexpr uint32_t FLOOD_FACTORY_CAPTURE_WET_MV = 142;
+
+// Banda de histeresis por defecto si por lo que sea las capturas de arriba no
+// sirvieran como calibracion (ver floodThresholdsFromCaptures).
+constexpr uint32_t FLOOD_FALLBACK_WET_ON_MV = 777;
+constexpr uint32_t FLOOD_FALLBACK_DRY_OFF_MV = 1623;
 
 // Calibracion en sitio: se guardan las dos capturas (SECO y MOJADO) y los
 // umbrales se derivan a estas fracciones del tramo entre ambas.
@@ -62,10 +67,19 @@ constexpr uint32_t FLOOD_CAL_DRY_PCT = 70;
 // Separacion minima entre las dos capturas para aceptar una calibracion.
 constexpr uint32_t FLOOD_MIN_CAL_GAP_MV = 400;
 
+// Fail-safe de lectura: si el ADC entrega valores fuera de este rango durante
+// FLOOD_INVALID_READINGS lecturas seguidas, el estado pasa a INVALIDA y la
+// bomba se apaga. Una sonda desconectada (0 mV) o un cable roto (3.3 V fijos)
+// no pueden dejar la bomba encendida.
+constexpr uint32_t FLOOD_MV_VALID_MIN = 50;
+constexpr uint32_t FLOOD_MV_VALID_MAX = 3300;
+constexpr uint16_t FLOOD_INVALID_READINGS = 5;
+
 // ==================== TIEMPOS DE CONMUTACION (ms) ==========================
 // La bomba la mueve un taladro: carga inductiva, y cada ciclo desgasta
 // escobillas y contactos del rele. Se evita el chatter por tres vias a la vez:
 // histeresis + tiempo minimo encendido + tiempo minimo apagado.
+// Todos son configurables desde la pagina web (y desde el puerto serie).
 
 // Tiempo minimo que la bomba queda encendida aunque la sonda se seque antes.
 constexpr uint32_t FLOOD_MIN_ON_MS = 8000;
@@ -80,6 +94,15 @@ constexpr uint32_t FLOOD_MAX_ON_MS = 120000;
 // Tras parar la bomba se espera a que el agua se asiente antes de volver a
 // evaluar la sonda (si no, el propio oleaje del achique re-dispara la bomba).
 constexpr uint32_t FLOOD_SETTLE_MS = 5000;
+
+// Limite de ciclos: 0 = sin limite. Con N > 0, tras N arranques no se vuelve a
+// arrancar hasta que la sonda lea seco (ver estado BLOQUEO CICLOS).
+constexpr uint16_t FLOOD_MAX_CYCLES = 0;
+
+// Modo forzado (FORZAR ENCENDIDO / FORZAR APAGADO): caduca solo a los 10
+// minutos y vuelve a AUTO. Nunca se queda la bomba forzada porque alguien
+// cerró el movil.
+constexpr uint32_t FLOOD_FORCE_TIMEOUT_MS = 10u * 60u * 1000u;
 
 // ==================== MUESTREO DEL ADC ====================================
 // N muestras por lectura, descartando FLOOD_SENSOR_TRIM por cada extremo
@@ -99,3 +122,18 @@ constexpr uint32_t FLOOD_LOG_PERIOD_MS = 2000;
 
 // Task watchdog del ESP32: si el lazo se cuelga mas que esto, se reinicia.
 constexpr uint32_t FLOOD_WDT_TIMEOUT_S = 15;
+
+// ==================== PUNTO DE ACCESO WiFi (portal cautivo) ================
+// Red propia, siempre activa, con WPA2: esto conmuta 230 V, no se deja abierta.
+#define FLOOD_AP_SSID_PREFIX "FloodRelay-"
+#define FLOOD_AP_DEFAULT_PASSWORD "AguaFuera2026"
+constexpr uint8_t FLOOD_AP_CHANNEL = 1;
+constexpr uint8_t FLOOD_AP_MAX_CLIENTS = 4;
+constexpr uint32_t FLOOD_AP_PASSWORD_MIN_LEN = 8;
+constexpr uint32_t FLOOD_AP_PASSWORD_MAX_LEN = 63;
+
+// Tarea del servidor web: el lazo de control NO comparte core con la red.
+constexpr uint32_t FLOOD_WEB_TASK_STACK = 8192;
+constexpr uint8_t FLOOD_WEB_TASK_CORE = 0;   // el lazo (loop) corre en el core 1
+constexpr uint8_t FLOOD_WEB_TASK_PRIORITY = 1;
+constexpr uint32_t FLOOD_WEB_POLL_MS = 5;
