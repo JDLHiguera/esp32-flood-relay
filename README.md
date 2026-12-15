@@ -22,6 +22,8 @@ hace E/S.
 
 ### Documentación
 
+- [CHANGELOG.md](CHANGELOG.md) — qué cambia en cada versión, incluido lo que **no** está
+  verificado en hardware.
 - **Cableado**: [esquema dibujado](docs/esquemas/cableado.svg) ·
   [tabla de conexiones](docs/esquemas/conexiones.md) ·
   [diagrama de bloques](docs/esquemas/bloques.md)

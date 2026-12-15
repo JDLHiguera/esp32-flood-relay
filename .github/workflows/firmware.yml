@@ -1,0 +1,85 @@
+# ---------------------------------------------------------------------------
+# CI del firmware: compila para el ESP32 y pasa los tests de host.
+#
+# Sin hardware: aqui no se flashea nada. El flasheo se hace a mano contra la
+# placa real (ver README, "Compilar y flashear").
+#
+# Versiones fijadas a proposito (Python y PlatformIO): un CI que se rompe solo
+# dentro de tres meses porque salio una version nueva no sirve de nada.
+# ---------------------------------------------------------------------------
+name: firmware
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.11"
+  PLATFORMIO_VERSION: "6.1.16"
+
+jobs:
+  build:
+    name: Build del firmware (esp32dev)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Cache de PlatformIO y pip
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            ~/.cache/pip
+          key: ${{ runner.os }}-pio-${{ env.PLATFORMIO_VERSION }}-${{ hashFiles('platformio.ini') }}
+          restore-keys: |
+            ${{ runner.os }}-pio-${{ env.PLATFORMIO_VERSION }}-
+
+      - name: Instalar PlatformIO
+        run: pip install --disable-pip-version-check "platformio==${PLATFORMIO_VERSION}"
+
+      - name: Compilar
+        run: pio run -e esp32dev
+
+  tests:
+    name: Tests de host (native)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Cache de PlatformIO y pip
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            ~/.cache/pip
+          key: ${{ runner.os }}-pio-${{ env.PLATFORMIO_VERSION }}-${{ hashFiles('platformio.ini') }}
+          restore-keys: |
+            ${{ runner.os }}-pio-${{ env.PLATFORMIO_VERSION }}-
+
+      - name: Instalar PlatformIO
+        run: pip install --disable-pip-version-check "platformio==${PLATFORMIO_VERSION}"
+
+      - name: Tests de host
+        run: pio test -e native
